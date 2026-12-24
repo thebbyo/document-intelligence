@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
 import samples as S
-from app import jobs, pipeline, worker
+from app import jobs, pipeline, store, worker
 from app.db import migrate, tx
 from app.errors import PermanentError
 from app.extract import llm
@@ -240,6 +240,46 @@ def test_many_workers_on_one_file_do_not_block_each_other(send, client, monkeypa
     assert tried["n"] == 1, tried["errors"]
     got = client.get(f"/api/documents/{doc['id']}").json()
     assert (got["status"], got["pages_done"], got["records"]) == ("completed", 160, 160)
+
+
+def test_two_files_that_finish_together_still_find_the_duplicate(send, records, monkeypatch):
+    """The first file is numbered first but saved last, so it has to look at later records too."""
+    truth = S.make(41, style=0)
+    docs = send({"one.pdf": S.pdf(truth), "two.pdf": S.pdf(truth, S.make(42))}, process=False)
+    waiting, go = threading.Event(), threading.Event()
+    real = store.lock_records
+
+    def lock(conn):
+        if threading.current_thread().name == "first":
+            waiting.set()
+            go.wait(20)
+        real(conn)
+
+    def extract_all():
+        while job := _claim():
+            pipeline.run(job)
+
+    def _claim():
+        with tx() as conn:
+            return jobs.claim(conn, threading.current_thread().name)
+
+    steps = [j for _ in range(4) if (j := _claim())]  # both prepare jobs, then both page jobs
+    for job in steps:
+        pipeline.run(job)
+    for job in [j for _ in range(4) if (j := _claim())]:
+        pipeline.run(job)
+    one, two = _claim(), _claim()
+    assert (one["kind"], two["kind"]) == ("extract", "extract")
+    monkeypatch.setattr(store, "lock_records", lock)
+    first = threading.Thread(target=pipeline.run, args=(one,), name="first")
+    first.start()
+    waiting.wait(20)
+    pipeline.run(two)
+    go.set()
+    first.join()
+    extract_all()
+    codes = [i["code"] for d in docs.values() for r in records(d) for i in r["issues"]]
+    assert codes.count("duplicate_invoice") == 1
 
 
 def test_only_the_dead_workers_jobs_are_returned(db):

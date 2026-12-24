@@ -5,6 +5,17 @@ from collections.abc import Iterable
 from decimal import Decimal, InvalidOperation
 
 CURRENCY_SIGNS = {
+    "US$": "USD",
+    "A$": "AUD",
+    "AU$": "AUD",
+    "C$": "CAD",
+    "CA$": "CAD",
+    "HK$": "HKD",
+    "S$": "SGD",
+    "NZ$": "NZD",
+    "NT$": "TWD",
+    "R$": "BRL",
+    "MX$": "MXN",
     "$": "USD",
     "€": "EUR",
     "£": "GBP",
@@ -23,12 +34,14 @@ CURRENCY_SIGNS = {
     "RM": "MYR",
 }
 AMBIGUOUS_SIGNS = {"$", "¥"}
+LARGEST = Decimal(10) ** 14  # what the database column holds; anything longer is an account or card number
 CURRENCY_CODES = set(
     "USD EUR GBP JPY INR CNY AUD CAD CHF SEK NOK DKK PLN CZK HUF RON BGN TRY RUB UAH ILS AED SAR QAR KWD BHD OMR EGP "
     "ZAR NGN KES GHS MAD BRL MXN ARS CLP COP PEN SGD HKD TWD KRW THB MYR IDR PHP VND BDT PKR LKR NPR NZD ISK".split()
 )
 
-_SIGN = r"(?:US\$|A\$|C\$|HK\$|S\$|[$€£¥₹₩₺₫฿₱৳₽₦]|zł|Rp\.?|RM|Rs\.?|[A-Z]{3}(?=\s?[\d(-]))"
+_DOLLAR = r"(?:US|AU?|CA?|HK|S|NZ|NT|R|MX)\$"
+_SIGN = rf"(?:{_DOLLAR}|[$€£¥₹₩₺₫฿₱৳₽₦]|zł|Rp\.?|RM|Rs\.?|[A-Z]{{3}}(?=\s?[\d(-]))"
 MONEY = re.compile(
     rf"(?<![\w.,/-])(?P<open>\()?(?P<neg>[-−–]\s?)?(?P<sign>{_SIGN})?\s?(?P<neg2>[-−–])?"
     rf"(?P<digits>\d[\d.,']*(?:[ \u00a0]\d{{3}}(?!\d)[\d.,]*)*|[.,]\d{{2}})"
@@ -86,6 +99,8 @@ def parse_amount(text: str, decimal: str | None = None) -> Decimal | None:
         value = Decimal(body)
     except InvalidOperation:
         return None
+    if value >= LARGEST:
+        return None
     return -value if negative else value
 
 
@@ -103,12 +118,16 @@ def find_currency(text: str) -> tuple[str, str, float] | None:
     if codes:
         code = max(set(codes), key=codes.count)
         return code, code, 0.95
-    signs = [
-        s
-        for s in CURRENCY_SIGNS
-        if re.search(rf"{re.escape(s)}\.?\s?-?\d" if s.isalpha() and s != "zł" else re.escape(s), text)
-    ]
+    signs = [s for s in CURRENCY_SIGNS if re.search(_sign_pattern(s), text)]
     if not signs:
         return None
-    sign = max(signs, key=text.count)
+    sign = max(signs, key=lambda s: len(re.findall(_sign_pattern(s), text)))
     return CURRENCY_SIGNS[sign], sign, 0.65 if sign in AMBIGUOUS_SIGNS else 0.9
+
+
+def _sign_pattern(sign: str) -> str:
+    if sign == "$":
+        return r"(?<!US)(?<!\bA)(?<!AU)(?<!\bC)(?<!CA)(?<!HK)(?<!\bS)(?<!NZ)(?<!NT)(?<!\bR)(?<!MX)\$"
+    if sign.endswith("$"):
+        return rf"\b{re.escape(sign)}"
+    return rf"{re.escape(sign)}\.?\s?-?\d" if sign.isalpha() and sign != "zł" else re.escape(sign)

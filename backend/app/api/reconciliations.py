@@ -72,12 +72,18 @@ def get(who: Actor, run_id: UUID) -> dict:
 def export(who: Actor, run_id: UUID):
     run = get(who, run_id)
     names = ("invoice_number", "total")
-    header = ["status", *(f"{side}_{n}" for side in ("left", "right") for n in ("filename", *names)), "differences"]
+    header = [
+        "status",
+        *(f"{side}_{n}" for side in ("left", "right") for n in ("filename", *names)),
+        "differences",
+        "not_compared",
+    ]
     rows = (
         [
             r["status"],
             *((r[side] or {}).get(n) for side in ("left", "right") for n in ("filename", *names)),
             "; ".join(f"{d['field']}: {d['left']} / {d['right']}" for d in r["differences"]),
+            ", ".join(r.get("unchecked", ())),
         ]
         for r in run["rows"]
     )

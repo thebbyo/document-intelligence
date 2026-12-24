@@ -12,6 +12,7 @@ from .extract.model import FIELDS, Evidence, Extraction, Item, invoice_key, part
 from .validate import Issue, validate
 
 RECORD_LOCK = 727275
+MANY = 500
 
 
 def log_event(
@@ -44,8 +45,45 @@ def lock_records(conn: Connection) -> None:
 
 def insert_records(conn: Connection, document_id, found: Sequence[tuple[Extraction, str, str | None]]) -> list[UUID]:
     """Rows of (extraction, origin, extra search text). Replaces the document's records in one go."""
+    stale: list[UUID] = []
+    if conn.execute("SELECT 1 FROM records WHERE document_id = %s LIMIT 1", (document_id,)).fetchone():
+        lock_records(conn)
+        stale = _flagged_against(conn, document_id)
+        conn.execute("DELETE FROM records WHERE document_id = %s", (document_id,))
+    ids = [uuid4() for _ in found]
+    rows, items, issues = [], [], []
+    for seq, (rid, (x, origin, extra)) in enumerate(zip(ids, found), 1):
+        text = f"{search_text(x)} {extra or ''}".strip()[:8000]
+        problems = validate(x)
+        status = "needs_review" if any(i.severity != "info" for i in problems) else "valid"
+        rows.append(
+            (rid, document_id, seq, origin, x.kind, x.page_from, x.page_to, *_columns(x), x.extractor, text, status)
+        )
+        items += _item_rows(rid, x.items)
+        issues += _issue_rows(rid, problems)
+    names = ", ".join(_COLUMN_NAMES)
+    with conn.cursor() as cur:
+        cur.executemany(
+            f"INSERT INTO records (id, document_id, seq, origin, kind, page_from, page_to, {names}, extractor, search_text, status) "  # noqa: S608
+            f"VALUES ({', '.join(['%s'] * (10 + len(_COLUMN_NAMES)))})",
+            rows,
+        )
+        cur.executemany(_INSERT_ITEM, items)
+        cur.executemany(_INSERT_ISSUE, issues)
+    if len(rows) >= MANY:
+        # The planner still believes the table is as small as it was, and would compare every row with every other.
+        conn.execute("ANALYZE records")
+    # Nobody else can see the new rows yet, so a long list is written before anyone has to wait for it.
     lock_records(conn)
-    stale = [
+    affected = [*ids, *stale, *_later_copies(conn, document_id)]
+    check_duplicates(conn, affected)
+    refresh_status(conn, affected)
+    return ids
+
+
+def _flagged_against(conn: Connection, document_id) -> list[UUID]:
+    """Records elsewhere that are marked as duplicates of something in this document."""
+    return [
         r["id"]
         for r in conn.execute(
             "SELECT DISTINCT i.record_id AS id FROM issues i JOIN records r ON r.id = i.related_record_id "
@@ -53,26 +91,31 @@ def insert_records(conn: Connection, document_id, found: Sequence[tuple[Extracti
             (document_id, document_id),
         )
     ]
-    conn.execute("DELETE FROM records WHERE document_id = %s", (document_id,))
-    ids = [uuid4() for _ in found]
-    rows, items, issues = [], [], []
-    for seq, (rid, (x, origin, extra)) in enumerate(zip(ids, found), 1):
-        text = f"{search_text(x)} {extra or ''}".strip()[:8000]
-        rows.append((rid, document_id, seq, origin, x.kind, x.page_from, x.page_to, *_columns(x), x.extractor, text))
-        items += _item_rows(rid, x.items)
-        issues += _issue_rows(rid, validate(x))
-    names = ", ".join(_COLUMN_NAMES)
-    with conn.cursor() as cur:
-        cur.executemany(
-            f"INSERT INTO records (id, document_id, seq, origin, kind, page_from, page_to, {names}, extractor, search_text) "  # noqa: S608
-            f"VALUES ({', '.join(['%s'] * (9 + len(_COLUMN_NAMES)))})",
-            rows,
+
+
+def _later_copies(conn: Connection, document_id) -> list[UUID]:
+    """Records of files that were numbered after this one but saved before it, so they could not see it."""
+    return [
+        r["id"]
+        for r in conn.execute(
+            "SELECT o.id FROM records r JOIN records o ON o.invoice_key = r.invoice_key AND o.ord > r.ord "
+            "WHERE r.document_id = %(id)s AND r.origin = 'document' AND o.origin = 'document' AND o.document_id <> %(id)s "
+            "UNION SELECT o.id FROM records r JOIN records o ON o.supplier_key = r.supplier_key AND o.total = r.total "
+            "AND o.invoice_date = r.invoice_date AND o.ord > r.ord "
+            "WHERE r.document_id = %(id)s AND r.origin = 'document' AND o.origin = 'document' AND o.document_id <> %(id)s",
+            {"id": document_id},
         )
-        cur.executemany(_INSERT_ITEM, items)
-        cur.executemany(_INSERT_ISSUE, issues)
-    check_duplicates(conn, [*ids, *stale])
-    refresh_status(conn, [*ids, *stale])
-    return ids
+    ]
+
+
+def delete_document(conn: Connection, document_id) -> str | None:
+    """Returns the file's hash. Copies that were flagged against it are compared with what is left."""
+    lock_records(conn)
+    stale = _flagged_against(conn, document_id)
+    row = conn.execute("DELETE FROM documents WHERE id = %s RETURNING sha256", (document_id,)).fetchone()
+    check_duplicates(conn, stale)
+    refresh_status(conn, stale)
+    return row["sha256"] if row else None
 
 
 _COLUMN_NAMES = (*FIELDS, "invoice_key", "supplier_key", "evidence")
@@ -84,7 +127,7 @@ _INSERT_ISSUE = "INSERT INTO issues (record_id, code, severity, field, message, 
 
 def _columns(x: Extraction) -> list:
     evidence = {k: v.dump() for k, v in x.evidence.items()}
-    evidence["_"] = {"unreadable": x.unreadable, "rejected": x.rejected}
+    evidence["_"] = {"unreadable": x.unreadable, "rejected": x.rejected, "unlisted_rows": x.unlisted_rows}
     return [
         *(x.get(f) for f in FIELDS),
         invoice_key(x.get("invoice_number")),
@@ -114,6 +157,7 @@ def load(conn: Connection, record_id, *, lock: bool = False) -> tuple[dict, Extr
         extractor=row["extractor"],
         unreadable=extra.get("unreadable", {}),
         rejected=extra.get("rejected", {}),
+        unlisted_rows=extra.get("unlisted_rows", 0),
     )
     x.values = {f: row[f] for f in FIELDS if row[f] is not None}
     x.evidence = {
@@ -159,28 +203,35 @@ def update_record(conn: Connection, record_id, x: Extraction) -> None:
     refresh_status(conn, affected)
 
 
-# Only the later of two records is flagged, so the original stays clean.
+# Only the later of two records is flagged, so the original stays clean. Each record looks up the earliest match
+# through an index, so the cost grows with the number of records and not with its square.
 _DUPLICATES = """
 INSERT INTO issues (record_id, code, severity, field, message, related_record_id)
-SELECT DISTINCT ON (r.id) r.id, m.code, m.severity, 'invoice_number', m.message || d.filename || '.', o.id
+SELECT r.id, m.code, m.severity, 'invoice_number', m.message || d.filename || '.', m.id
 FROM records r
-JOIN records o ON o.ord < r.ord AND o.origin = r.origin AND o.kind = r.kind
-JOIN documents d ON d.id = o.document_id
 JOIN documents mine ON mine.id = r.document_id
-     AND (o.document_id = r.document_id OR r.origin = 'document' AND NOT d.is_copy AND NOT mine.is_copy)
 CROSS JOIN LATERAL (
-    SELECT 'duplicate_invoice' AS code, 'error' AS severity, 'Same supplier and invoice number as ' AS message, 1 AS rank
-    WHERE o.invoice_key = r.invoice_key
-      AND (o.supplier_key IS NULL OR r.supplier_key IS NULL OR similarity(o.supplier_key, r.supplier_key) > 0.45)
+    (SELECT 'duplicate_invoice' AS code, 'error' AS severity, 'Same supplier and invoice number as ' AS message, 1 AS rank, o.id
+     FROM records o JOIN documents od ON od.id = o.document_id
+     WHERE o.invoice_key = r.invoice_key AND {comparable}
+       AND (o.supplier_key IS NULL OR r.supplier_key IS NULL OR similarity(o.supplier_key, r.supplier_key) > 0.45)
+     ORDER BY o.ord LIMIT 1)
     UNION ALL
-    SELECT 'possible_duplicate', 'warning', 'Same supplier, date and total as ', 2
-    WHERE o.invoice_key IS DISTINCT FROM r.invoice_key AND o.supplier_key = r.supplier_key
-      AND o.total = r.total AND o.invoice_date = r.invoice_date
+    (SELECT 'possible_duplicate', 'warning', 'Same supplier, date and total as ', 2, o.id
+     FROM records o JOIN documents od ON od.id = o.document_id
+     WHERE o.supplier_key = r.supplier_key AND o.invoice_date = r.invoice_date AND o.total = r.total
+       AND o.invoice_key IS DISTINCT FROM r.invoice_key AND {comparable}
+     ORDER BY o.ord LIMIT 1)
+    ORDER BY rank LIMIT 1
 ) m
+JOIN records hit ON hit.id = m.id
+JOIN documents d ON d.id = hit.document_id
 WHERE r.id = ANY(%(ids)s)
-  AND (o.invoice_key = r.invoice_key OR (o.supplier_key = r.supplier_key AND o.total = r.total AND o.invoice_date = r.invoice_date))
-ORDER BY r.id, m.rank, o.ord
-"""
+""".replace(
+    "{comparable}",
+    "o.ord < r.ord AND o.origin = r.origin AND o.kind = r.kind "
+    "AND (o.document_id = r.document_id OR r.origin = 'document' AND NOT od.is_copy AND NOT mine.is_copy)",
+)
 
 
 def check_duplicates(conn: Connection, ids: Sequence[UUID]) -> None:
@@ -209,8 +260,9 @@ def mark_copy(conn: Connection, document_id, is_copy: bool) -> None:
 def refresh_status(conn: Connection, ids: Sequence[UUID]) -> None:
     """A person's approval is never undone by a recheck; editing the record is what reopens it."""
     conn.execute(
-        "UPDATE records r SET status = CASE WHEN EXISTS (SELECT 1 FROM issues i WHERE i.record_id = r.id AND i.severity <> 'info') "
-        "THEN 'needs_review' ELSE 'valid' END WHERE r.id = ANY(%s) AND r.status <> 'approved'",
+        "UPDATE records r SET status = s.status FROM (SELECT q.id, CASE WHEN EXISTS (SELECT 1 FROM issues i WHERE i.record_id = q.id "
+        "AND i.severity <> 'info') THEN 'needs_review' ELSE 'valid' END AS status FROM records q WHERE q.id = ANY(%s)) s "
+        "WHERE r.id = s.id AND r.status NOT IN ('approved', s.status)",
         (list(ids),),
     )
 

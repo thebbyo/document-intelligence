@@ -17,7 +17,9 @@ flowchart LR
   W -.->|"optional, unsure records only"| M["Language model<br/>Claude, OpenAI format or Ollama"]
 ```
 
-The API never opens a document beyond checking its type. All parsing, OCR and AI work happens in worker processes.
+The API process never opens a document beyond checking its type. Parsing, OCR and AI work happen in worker processes. The one
+thing drawn on request, the picture of a digital PDF page, is made in a small process of its own, so a hostile file can end that
+process but not the API.
 
 ## What happens to a file
 
@@ -133,7 +135,7 @@ erDiagram
   }
 ```
 
-The schema is one SQL file: [`001_init.sql`](../backend/app/migrations/001_init.sql). Money is `numeric`, never a float.
+The schema is plain SQL in [`migrations/`](../backend/app/migrations/), applied in order at start. Money is `numeric`, never a float.
 
 ## Decisions
 
@@ -142,7 +144,7 @@ The schema is one SQL file: [`001_init.sql`](../backend/app/migrations/001_init.
 | **PostgreSQL is also the job queue** (`FOR UPDATE SKIP LOCKED`), not Redis with Celery or BullMQ | A file and its job are saved in one transaction, so neither can exist without the other. One service fewer to run | Fewer jobs per second than Redis. Jobs here take 10 ms to 30 s, so the queue is not the limit |
 | **PostgreSQL is also the vector store** (pgvector) | Filters and meaning in one query, one backup, no syncing | A dedicated store scales further, past some tens of millions of records |
 | **Rules first, model second** | Free, instant, repeatable, and each value has a position. Asking a model about 1,000 pages is slow and costs money | Unusual layouts need the model or a person |
-| **The model returns quotes, code decides** | An invented value cannot be found on the page, so it is dropped. Numbers are parsed by tested code, not by the model | A correct value the model rephrased is dropped too |
+| **The model returns quotes, code decides** | An invented value cannot be found on the page, so it is dropped. The place found must also mean the same number or date. Numbers are parsed by tested code, not by the model | A correct value the model rephrased is dropped too |
 | **Two OCR engines** | Tesseract is quicker on clean scans. On 28 receipts from the development set PP-OCR found 98% of printed numbers and the best Tesseract mode 64% | A bigger image, and 5 to 14 s for a hard photo |
 | **Worker processes, not threads** | PDF and OCR libraries are native code: they can hang or crash. The kernel can always end a process | About 300 MB of memory each |
 | **Files split into 10-page jobs** | A large file uses every worker, and a failure repeats 10 pages, not 1,000 | The last job to finish has to notice that it is last, which needs a row lock |
@@ -158,10 +160,14 @@ The schema is one SQL file: [`001_init.sql`](../backend/app/migrations/001_init.
 | A slow worker finishes after its job was given away | Its transaction is rolled back, so results are never saved twice |
 | The AI provider is down | The rule results stay, and the history says the AI check was skipped |
 | Two people edit one record | The second gets a conflict message and keeps what they typed |
+| Someone edits a record while its file is being read again | Refused with an explanation, because the record is about to be replaced |
+| A register with 199,000 rows is saved | 82 s. Meanwhile other people's edits waited 5 s at most |
 | A record was approved or corrected, and someone presses "Run again" | Refused until they confirm that the manual work may be thrown away |
 
 ## Security
 
+- **Requests are judged by their headers first.** A caller without a key, or a request over the size limit, is refused before its
+  body is read. Uploads in progress are buffered on disk, not in memory.
 - **Uploads are untrusted.** Type is decided by content, not name. There are limits on size, pages, pixels and rows. Zip bombs are
   refused before unpacking. XML entities are not expanded. Originals are only ever offered as downloads, so an uploaded file
   cannot run in the app's origin.

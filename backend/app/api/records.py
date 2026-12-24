@@ -201,6 +201,9 @@ def _open_for_edit(conn, record_id: UUID, version: int):
     loaded = load(conn, record_id, lock=True)
     if loaded is None:
         raise HTTPException(404, "Record not found.")
+    stage = conn.execute("SELECT stage FROM documents WHERE id = %s", (loaded[0]["document_id"],)).fetchone()["stage"]
+    if stage in ("queued", "reading", "extracting"):
+        raise HTTPException(409, "This file is being read again and its records will be replaced. Edit the new ones.")
     if loaded[0]["version"] != version:
         raise HTTPException(409, "Someone else changed this record. Reload it and apply your change again.")
     return loaded

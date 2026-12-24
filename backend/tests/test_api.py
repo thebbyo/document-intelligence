@@ -2,11 +2,16 @@
 
 import csv
 import io
+import os
+import signal
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 
 import pytest
+from fastapi import Request
 
 import samples as S
+from app import embed, preview
 
 A, B = S.make(21, style=0), S.make(22, style=2)
 
@@ -127,6 +132,17 @@ def test_duplicate_invoice_is_flagged_on_the_later_file_only(send, records, clie
     assert not [i for i in fetch(client, copy["id"])["issues"] if "duplicate" in i["code"]]
 
 
+def test_deleting_the_original_leaves_the_other_copies_flagged(send, records, client):
+    a = send({"a.pdf": S.pdf(A)})["a.pdf"]
+    b = send({"b.pdf": S.pdf(A, B)})["b.pdf"]
+    c = send({"c.pdf": S.pdf(A, S.make(23))})["c.pdf"]
+    client.delete(f"/api/documents/{a['id']}")
+    first, second = records(b)[0], records(c)[0]
+    assert "duplicate_invoice" not in [i["code"] for i in first["issues"]] and first["status"] == "valid"
+    issue = next(i for i in second["issues"] if i["code"] == "duplicate_invoice")
+    assert issue["related_record_id"] == first["id"] and second["status"] == "needs_review"
+
+
 def test_a_comparison_copy_is_not_a_duplicate(send, records, client):
     def codes(doc):
         return {i["code"] for r in records(doc) for i in fetch(client, r["id"])["issues"]}
@@ -169,6 +185,60 @@ def test_reprocessing_does_not_silently_discard_corrections(send, records, clien
     assert client.post(f"/api/documents/{doc['id']}/reprocess", json={"discard_corrections": True}).status_code == 202
     drain()
     assert records(doc)[0]["customer_name"] == A.customer_name
+
+
+def test_a_record_about_to_be_replaced_cannot_be_edited(send, records, client, drain):
+    doc = send({"a.pdf": S.pdf(A)})["a.pdf"]
+    r = records(doc)[0]
+    assert client.post(f"/api/documents/{doc['id']}/reprocess").status_code == 202
+    late = client.patch(f"/api/records/{r['id']}", json={"version": r["version"], "supplier_name": "By hand"})
+    assert late.status_code == 409 and "again" in late.json()["detail"]
+    assert client.post(f"/api/records/{r['id']}/approve", json={"version": r["version"]}).status_code == 409
+    drain()
+    r = records(doc)[0]
+    assert client.patch(
+        f"/api/records/{r['id']}", json={"version": r["version"], "supplier_name": "By hand"}
+    ).is_success
+
+
+def test_a_record_approved_while_being_indexed_can_still_be_found_by_meaning(send, records, client, drain, monkeypatch):
+    real = embed.embed
+    doc = send({"a.pdf": S.pdf(A)}, process=False)["a.pdf"]
+
+    def slow(texts):
+        for r in records(doc):
+            client.post(f"/api/records/{r['id']}/approve", json={"version": r["version"]})
+        return real(texts)
+
+    monkeypatch.setattr(embed, "embed", slow)
+    drain()
+    assert records(doc)[0]["status"] == "approved"
+    assert numbers(client.get("/api/search", params={"q": A.supplier_name, "mode": "semantic"})) == [A.invoice_number]
+
+
+def test_text_the_database_cannot_hold_is_a_bad_request(client):
+    for path, name in (("/api/search", "q"), ("/api/records", "supplier"), ("/api/documents", "q")):
+        assert client.get(path, params={name: "a\x00b"}).status_code == 422
+
+
+def test_many_page_pictures_at_once(send, client):
+    """PDFium is not thread safe, and the API answers requests on many threads."""
+    doc = send({"a.pdf": S.pdf(*[S.make(n) for n in range(12)])})["a.pdf"]
+    with ThreadPoolExecutor(8) as crew:
+        got = list(crew.map(lambda n: client.get(f"/api/documents/{doc['id']}/pages/{n % 12 + 1}/image"), range(48)))
+    assert {r.status_code for r in got} == {200} and all(len(r.content) > 5000 for r in got)
+
+
+def test_a_page_that_kills_the_renderer_does_not_kill_the_api(send, client, monkeypatch):
+    doc = send({"a.pdf": S.pdf(A)})["a.pdf"]
+    monkeypatch.setattr(preview, "_draw", _die)
+    assert client.get(f"/api/documents/{doc['id']}/pages/1/image").status_code == 422
+    monkeypatch.undo()
+    assert client.get(f"/api/documents/{doc['id']}/pages/1/image").status_code == 200
+
+
+def _die(*_):
+    os.kill(os.getpid(), signal.SIGSEGV)
 
 
 def numbers(res):
@@ -253,6 +323,23 @@ def test_cross_check_pdf_against_pdf(send, client):
     assert client.post("/api/reconciliations", json=same).status_code == 422
 
 
+def test_cross_check_does_not_call_a_missing_total_a_match(send, client):
+    docs = send(
+        {
+            "a.txt": b"Acme Ltd\nInvoice No: F-1\nInvoice Date: 2025-03-20\nBill To: Bob Smith\nTotal: 5O0.0O\n",
+            "b.csv": b"Invoice No,Supplier,Invoice Date,Total\nF-1,Acme,2025-03-20,100.00\nF-9,Bolt,2025-03-21,12.00\n",
+        }
+    )
+    run = client.post(
+        "/api/reconciliations", json={"left": [docs["a.txt"]["id"]], "right": [docs["b.csv"]["id"]]}
+    ).json()
+    assert (run["summary"]["match"], run["summary"]["unverified"]) == (0, 1)
+    row = next(r for r in run["rows"] if r["left"])
+    assert row["status"] == "unverified" and "total" in row["unchecked"]
+    lines = list(csv.DictReader(io.StringIO(client.get(f"/api/reconciliations/{run['id']}/export.csv").text)))
+    assert "total" in next(x for x in lines if x["\ufeffstatus"] == "unverified")["not_compared"]
+
+
 def test_export_neutralises_spreadsheet_formulas(client, drain):
     client.post(
         "/api/documents/text",
@@ -280,6 +367,22 @@ def test_every_route_needs_a_key_once_keys_are_set(client, config):
         url = url.replace("{run_id}", "0" * 8 + "-0000-0000-0000-" + "0" * 12).replace("{page_no}", "1")
         for method in methods:
             assert client.request(method, url).status_code == 401, f"{method} {path}"
+
+
+def test_a_stranger_is_turned_away_before_the_body_is_read(client, config, monkeypatch):
+    config(api_keys=KEYS)
+    seen = []
+    monkeypatch.setattr(Request, "form", lambda *_, **__: seen.append("form"))
+    res = client.post("/api/documents", files=[("files", ("a.pdf", S.pdf(A)))])
+    assert res.status_code == 401 and not seen
+
+
+def test_the_size_of_a_request_is_checked_before_it_is_read(client, config):
+    config(max_request_mb=1)
+    assert client.post("/api/documents", files=[("files", ("a.pdf", b"x" * 2**21))]).status_code == 413
+    assert client.post("/api/documents/text", content=b"x" * 9 * 2**20).status_code == 413
+    unsized = client.post("/api/documents", content=iter([b"abc"]), headers={"Content-Type": "multipart/form-data"})
+    assert unsized.status_code == 411
 
 
 def test_bearer_key_and_browser_session(client, config):

@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     # Upload limits.
     max_file_mb: int = 200
     max_files_per_upload: int = 50
+    max_request_mb: int = 1000
     max_pages: int = 5000
     max_sheet_rows: int = 200_000
     max_image_pixels: int = 120_000_000

@@ -53,4 +53,19 @@ Problems that checking found, all fixed:
 | Looking at samples | Tesseract reported high confidence for a shadowed photo while skipping most of it |
 | Looking at screens | The cross-check added pounds, dollars and euros into one total |
 
+Before the end, a second AI agent that had not written the code reviewed all of it and tried to break a running copy. It found
+problems that 183 passing tests had not. Each one was reproduced with a failing test and then fixed:
+
+| Found by review | Problem |
+| --- | --- |
+| Load test | Two page pictures requested at once crashed the API, because the PDF library is not thread safe |
+| Load test | A caller without a key could fill the API's memory: uploads were read before the key was checked |
+| Reading, then a test | A model reply of "125000" was accepted where the page says "1,250.00" |
+| Test | A$ and C$ were stored as US dollars |
+| Test | Registers with headings such as "Amount Due" or "Supplier Invoice No" lost rows |
+| Test | A cross-check reported a match when one of the totals was missing |
+| Load test | Saving a very long register blocked everybody's edits for minutes |
+| Test | Deleting an original left the remaining duplicates unmarked |
+| Test | A correction made while a file was being read again was lost without a word |
+
 The walkthrough is a recording of the real app driven by [a script](walkthrough/record.mjs), with captions and no voice.

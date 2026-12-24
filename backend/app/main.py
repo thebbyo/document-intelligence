@@ -5,7 +5,9 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from psycopg import DataError
 
+from . import preview
 from .api import documents, reconciliations, records
 from .api.schemas import SessionIn
 from .config import settings
@@ -21,6 +23,7 @@ async def lifespan(_: FastAPI):
         log.warning("API_KEYS is not set: anyone who can reach this port has full access")
     migrate()
     yield
+    preview.close()
     close_pool()
 
 
@@ -41,6 +44,11 @@ for r in (documents.router, records.router, reconciliations.router):
 async def unexpected(request: Request, exc: Exception) -> JSONResponse:
     log.error("unhandled error on %s %s", request.method, request.url.path, exc_info=exc)
     return JSONResponse({"detail": "Something went wrong on the server."}, 500)
+
+
+@app.exception_handler(DataError)
+async def unstorable(_: Request, __: DataError) -> JSONResponse:
+    return JSONResponse({"detail": "The request holds a character or number that cannot be stored."}, 422)
 
 
 @app.get("/api/health", tags=["system"])

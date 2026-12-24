@@ -6,11 +6,13 @@ import time
 from collections import defaultdict, deque
 
 from fastapi import HTTPException, Request, Response
+from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from .config import settings
 
 COOKIE = "docintel_session"
+SMALL_REQUEST_MB = 8  # the largest correction or paste the API accepts is about half of this
 HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
@@ -75,8 +77,28 @@ def actor(request: Request) -> str:
     return name
 
 
+def _refusal(request: Request) -> Response | None:
+    """Decides from the headers alone. The framework reads a whole upload before any route can check who sent it."""
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        return None
+    if request.url.path != "/api/session":
+        try:
+            actor(request)
+        except HTTPException as e:
+            return JSONResponse({"detail": e.detail}, e.status_code, e.headers)
+    if "transfer-encoding" in request.headers:
+        return JSONResponse({"detail": "Send the request with a Content-Length."}, 411)
+    limit = settings().max_request_mb if request.url.path == "/api/documents" else SMALL_REQUEST_MB
+    if int(request.headers.get("content-length") or 0) > limit * 1024 * 1024:  # the server has checked it is a number
+        return JSONResponse({"detail": f"The request is larger than {limit} MB. Send fewer files at a time."}, 413)
+    return None
+
+
 class Guard(BaseHTTPMiddleware):
-    """Per-client sliding window and response headers. Behind several replicas, limit at the proxy instead."""
+    """Turns requests away early, limits their rate and adds response headers.
+
+    The rate is a sliding window per client. Behind several replicas, limit at the proxy instead.
+    """
 
     def __init__(self, app):
         super().__init__(app)
@@ -84,12 +106,11 @@ class Guard(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next):
         if request.url.path.startswith("/api/") and request.url.path != "/api/health" and not self._allow(request):
-            response = Response(
-                '{"detail":"Too many requests. Wait a minute and try again."}',
-                429,
-                {"Retry-After": "60"},
-                "application/json",
+            response = JSONResponse(
+                {"detail": "Too many requests. Wait a minute and try again."}, 429, {"Retry-After": "60"}
             )
+        elif refused := _refusal(request):
+            response = refused
         else:
             response = await call_next(request)
         for name, value in HEADERS.items():

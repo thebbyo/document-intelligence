@@ -235,7 +235,10 @@ def extract_document(kind: str, pages: list[Page]) -> list[tuple[Extraction, str
             out += [(x, "register", None) for x in listed]
         else:
             form = register.as_form(page, rows[:2000])
-            out += [_from_bundle(b, "." if kind != "csv" else None) for b in segment.split([form])]
+            forms = [_from_bundle(b, "." if kind != "csv" else None) for b in segment.split([form])]
+            if forms:
+                forms[0][0].unlisted_rows = register.unlisted_rows(rows, sum(len(x.items) for x, *_ in forms))
+            out += forms
     # Notes and lookup tabs beside a real invoice are not findings of their own.
     useful = [o for o in out if o[0].kind != "other"]
     return useful or out
@@ -278,15 +281,16 @@ def _page(r: dict) -> Page:
 def embed_records(job: dict) -> None:
     with tx() as conn:
         rows = conn.execute(
-            "SELECT id, version, search_text FROM records WHERE document_id = %s AND seq BETWEEN %s AND %s",
+            "SELECT id, search_text FROM records WHERE document_id = %s AND seq BETWEEN %s AND %s",
             (job["document_id"], job["payload"]["from"], job["payload"]["to"]),
         ).fetchall()
     vectors = embed.embed([r["search_text"] for r in rows])
     with tx() as conn, conn.cursor() as cur:
         lock_records(conn)
         cur.executemany(
-            "UPDATE records SET embedding = %s WHERE id = %s AND version = %s",
-            [(v, r["id"], r["version"]) for r, v in zip(rows, vectors)],
+            # Compared by text, not version: an approval in the meantime changes nothing that was embedded.
+            "UPDATE records SET embedding = %s WHERE id = %s AND search_text = %s",
+            [(v, r["id"], r["search_text"]) for r, v in zip(rows, vectors)],
         )
         _complete(conn, job)
 

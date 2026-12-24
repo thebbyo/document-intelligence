@@ -58,7 +58,7 @@ export function DocumentPage() {
       ) : record.error ? <Notice tone="error">{record.error.message}</Notice> : r && (
         <div className="desk">
           <Viewer doc={d} page={page} setPage={setPage} evidence={r.evidence} active={field} />
-          <RecordForm key={`${r.id}-${r.version}`} record={r} active={field} focus={focus} open={open} many={rows.length > 1} />
+          <RecordForm key={r.id} record={r} active={field} focus={focus} open={open} many={rows.length > 1} />
         </div>
       )}
     </main>

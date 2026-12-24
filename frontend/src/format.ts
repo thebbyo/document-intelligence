@@ -67,3 +67,15 @@ const number = (v: string) => v.trim().replace(/,/g, "") || null;
 export function cellOf(box: [number, number, number, number], columns: number, rows: number): { row: number; column: number } {
   return { row: Math.floor(((box[1] + box[3]) / 2) * rows), column: Math.floor(((box[0] + box[2]) / 2) * columns) };
 }
+
+/** Splits an upload into requests the server accepts: at most 20 files and about 500 MB each. */
+export function batches<T extends { size: number }>(files: T[], count = 20, bytes = 500e6): T[][] {
+  const out: T[][] = [];
+  let room = 0;
+  for (const f of files) {
+    if (!out.length || out.at(-1)!.length >= count || f.size > room) { out.push([]); room = bytes; }
+    out.at(-1)!.push(f);
+    room -= f.size;
+  }
+  return out;
+}

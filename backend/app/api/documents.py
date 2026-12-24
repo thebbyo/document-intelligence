@@ -4,17 +4,16 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, Response
 from psycopg.errors import DeadlockDetected
 
-from .. import jobs, storage
+from .. import jobs, preview, storage
 from ..config import settings
 from ..db import tx
-from ..errors import UnsupportedFile
-from ..ingest import pdf
+from ..errors import PermanentError, UnsupportedFile
 from ..ingest.sniff import sniff
 from ..security import actor
-from ..store import lock_records, log_event, mark_copy
+from ..store import delete_document, lock_records, log_event, mark_copy
 from .schemas import DocumentPatch, PasteIn, ReprocessIn
 
 router = APIRouter(prefix="/api/documents", tags=["documents"])
@@ -179,10 +178,11 @@ def page_image(who: Actor, document_id: UUID, page_no: int):
         return FileResponse(cached, media_type="image/jpeg", headers=headers)
     if doc["kind"] != "pdf":
         raise HTTPException(404, "The picture is not ready yet.")
-    out = io.BytesIO()
-    with pdf.open_pdf(storage.path_for(doc["sha256"])) as book:
-        pdf.render(book[page_no - 1], 130, 1800).save(out, "JPEG", quality=85)
-    return StreamingResponse(io.BytesIO(out.getvalue()), media_type="image/jpeg", headers=headers)
+    try:
+        picture = preview.draw(storage.path_for(doc["sha256"]), page_no)
+    except (preview.CannotDraw, PermanentError):
+        raise HTTPException(422, "This page cannot be drawn.") from None
+    return Response(picture, media_type="image/jpeg", headers=headers)
 
 
 @router.get("/{document_id}/file")
@@ -195,9 +195,21 @@ def original(who: Actor, document_id: UUID):
     )
 
 
+def _patiently(work):
+    """Runs one transaction, again if it met a worker that was saving results of this very file."""
+    for _ in range(3):
+        try:
+            with tx() as conn:
+                return work(conn)
+        except DeadlockDetected:
+            continue
+    raise HTTPException(409, "This document is busy. Try again in a moment.")
+
+
 @router.post("/{document_id}/reprocess", status_code=202)
 def reprocess(who: Actor, document_id: UUID, body: ReprocessIn | None = None) -> dict:
-    with tx() as conn:
+    def work(conn):
+        lock_records(conn)  # a correction in progress is either counted below or refused afterwards
         doc = conn.execute("SELECT * FROM documents WHERE id = %s FOR NO KEY UPDATE", (document_id,)).fetchone()
         if doc is None:
             raise HTTPException(404, "Document not found.")
@@ -220,20 +232,14 @@ def reprocess(who: Actor, document_id: UUID, body: ReprocessIn | None = None) ->
         )
         jobs.enqueue(conn, document_id, "prepare")
         log_event(conn, document_id, "reprocess", "Processing was started again", actor=who)
+
+    _patiently(work)
     return {"id": document_id, "status": "queued"}
 
 
 @router.delete("/{document_id}", status_code=204)
 def delete(who: Actor, document_id: UUID) -> None:
-    for attempt in range(3):
-        try:
-            with tx() as conn:
-                lock_records(conn)
-                row = conn.execute("DELETE FROM documents WHERE id = %s RETURNING sha256", (document_id,)).fetchone()
-            break
-        except DeadlockDetected:  # a worker was saving pages of this very file; it has now finished or given way
-            if attempt == 2:
-                raise HTTPException(409, "This document is busy. Try again in a moment.") from None
-    if row is None:
+    sha256 = _patiently(lambda conn: delete_document(conn, document_id))
+    if sha256 is None:
         raise HTTPException(404, "Document not found.")
-    storage.delete(row["sha256"])
+    storage.delete(sha256)

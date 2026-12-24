@@ -7,6 +7,7 @@ from decimal import Decimal
 
 MONEY_FIELDS = ("subtotal", "tax", "discount", "shipping", "total")
 TEXT_FIELDS = ("invoice_number", "supplier_name", "customer_name", "currency")
+MAX_TEXT = 300
 FIELDS = ("invoice_number", "invoice_date", "supplier_name", "customer_name", "currency", *MONEY_FIELDS)
 
 
@@ -55,6 +56,8 @@ class Extraction:
     unreadable: dict[str, str] = field(default_factory=dict)
     # Values an AI model returned that could not be found on the page: field -> raw text.
     rejected: dict[str, str] = field(default_factory=dict)
+    # Rows of a sheet that look like a list of invoices but have headings the rules do not know.
+    unlisted_rows: int = 0
 
     def get(self, name: str):
         return self.values.get(name)
@@ -62,6 +65,9 @@ class Extraction:
     def put(self, name: str, value, evidence: Evidence) -> None:
         if value is None or value == "":
             return
+        if isinstance(value, str) and len(value) > MAX_TEXT:
+            value, evidence.confidence = value[:MAX_TEXT].rstrip(), min(evidence.confidence, 0.5)
+            evidence.note = f"Shortened to {MAX_TEXT} characters"
         self.values[name] = value
         self.evidence[name] = evidence
 

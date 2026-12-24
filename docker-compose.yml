@@ -19,6 +19,8 @@ x-app: &app
 services:
   api:
     <<: *app
+    # Uploads are buffered on the volume while they arrive: /tmp is memory, and a few large files would fill it.
+    environment: { <<: *env, TMPDIR: /data }
     # Local only by default. Set API_KEYS before publishing this port more widely.
     ports: ["${DOCINTEL_BIND:-127.0.0.1}:${DOCINTEL_PORT:-8000}:8000"]
     mem_limit: 2g

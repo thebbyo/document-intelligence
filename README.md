@@ -28,7 +28,7 @@ The sample files contain planted mistakes, so there is something to find.
 | **Extracts** | Invoice number, date, supplier, customer, subtotal, discount, shipping, tax, total, currency, line items |
 | **Shows its source** | Point at a field and its place on the page lights up, or its cell in the spreadsheet |
 | **Checks** | Missing fields, unreadable numbers, totals and lines that do not add up, duplicates, unclear or future dates, weak OCR |
-| **Cross-checks** | PDF against PDF, or PDF against Excel: what differs, what is missing, what was mistyped |
+| **Cross-checks** | PDF against PDF, or PDF against Excel: what differs, what is missing, what was mistyped, what could not be compared |
 | **Finds** | Exact words, filters, or meaning: "protective handwear" finds "Safety gloves, nitrile L" |
 | **Recovers** | A crashed worker, a damaged page or a broken file costs that piece of work and nothing else |
 
@@ -48,12 +48,15 @@ From the [evaluation report](docs/EVALUATION.md), which also covers what does no
 
 ## The one idea behind it
 
-**A value that is not on the page is never stored.** Every extracted value keeps the page, position and exact text it came
-from. If something is missing, it stays empty. When the missing number can be worked out from the others, it is offered as a
-button for a person to press, never filled in.
+**The system copies, it does not guess.** Every extracted value keeps the page, position and exact text it came from. If
+something is missing, it stays empty. When the missing number can be worked out from the others, it is offered as a button for a
+person to press, never filled in.
 
 The same rule covers the optional language model. It may only copy text from the page. Code then looks for that text on the
-page and drops whatever it cannot find.
+page and drops whatever it cannot find, including a number whose decimal point or minus sign has moved.
+
+Two values are interpreted, and the record says so when it happens. Tax printed in parts, such as CGST and SGST, is stored as
+their sum. A bare "$" is stored as USD, with a note that it is an assumption.
 
 ## Add a language model (optional)
 
@@ -98,6 +101,15 @@ DOCINTEL_BIND=0.0.0.0
 ```
 
 Write the generated key itself in the file: `.env` does not run commands.
+
+PostgreSQL sets its password only when its volume is first created. If you have already started the app, change it there too,
+then run `docker compose up -d` again:
+
+```bash
+docker compose exec db psql -U docintel -c "ALTER ROLE docintel PASSWORD 'the new password'"
+```
+
+Use letters and digits in that password: it becomes part of a connection address.
 
 ## Where things are
 

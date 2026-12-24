@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Rec } from "./api";
-import { cellOf, changes, money, toDraft, toDraftItems } from "./format";
+import { batches, cellOf, changes, money, toDraft, toDraftItems } from "./format";
 
 const rec = {
   kind: "invoice", invoice_number: "A-1", invoice_date: "2025-01-02", supplier_name: "Acme", customer_name: null, currency: "GBP",
@@ -29,4 +29,10 @@ test("edited line items are sent whole, without blank rows", () => {
 test("a box maps back to its worksheet cell", () => {
   for (const [row, column] of [[0, 0], [4, 7], [299, 2]] as const)
     expect(cellOf([column / 8, row / 300, (column + 1) / 8, (row + 1) / 300], 8, 300)).toEqual({ row, column });
+});
+test("an upload is split by count and by size", () => {
+  const sizes = (list: number[]) => batches(list.map((size) => ({ size })), 3, 100).map((b) => b.map((f) => f.size));
+  expect(sizes([1, 1, 1, 1])).toEqual([[1, 1, 1], [1]]);
+  expect(sizes([60, 60, 30, 300, 5])).toEqual([[60], [60, 30], [300], [5]]);
+  expect(sizes([])).toEqual([]);
 });

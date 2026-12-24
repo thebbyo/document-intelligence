@@ -31,9 +31,9 @@ export interface Rec extends Summary {
 export interface Side extends Record<Field, string | null> { id: string; document_id: string; filename: string; page_from: number }
 export interface CrossCheck {
   id: string; created_at: string;
-  summary: Record<"match" | "mismatch" | "missing_right" | "missing_left" | "left_count" | "right_count", number> &
+  summary: Record<"match" | "unverified" | "mismatch" | "missing_right" | "missing_left" | "left_count" | "right_count", number> &
     { totals: { currency: string; left: string; right: string; gap: string }[]; left_files: string[]; right_files: string[] };
-  rows: { status: "match" | "mismatch" | "missing_right" | "missing_left"; how: string | null; left: Side | null; right: Side | null;
+  rows: { status: "match" | "unverified" | "mismatch" | "missing_right" | "missing_left"; how: string | null; left: Side | null; right: Side | null;
     differences: { field: string; left: string | null; right: string | null }[]; unchecked?: string[] }[];
 }
 export interface UploadResult { filename: string; status: "queued" | "already_uploaded" | "rejected"; id?: string; error?: string }

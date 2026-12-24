@@ -5,7 +5,7 @@ import { api, MONEY, type CrossCheck, type Doc, type Side } from "../api";
 import { LABEL, money } from "../format";
 import { Notice } from "../ui";
 
-const STATUS = { mismatch: "Different", missing_right: "Only in A", missing_left: "Only in B", match: "Matches" } as const;
+const STATUS = { mismatch: "Different", missing_right: "Only in A", missing_left: "Only in B", unverified: "Not checked", match: "Matches" } as const;
 type Status = keyof typeof STATUS;
 
 export function CrossCheckPage() {
@@ -61,11 +61,13 @@ function Result({ run }: { run: CrossCheck }) {
   const { summary: s, rows } = run;
   const [only, setOnly] = useState<Status | "">("");
   const problems = s.mismatch + s.missing_left + s.missing_right;
+  const open = s.unverified ?? 0; // absent in cross-checks saved before this status existed
   const list = rows.filter((r) => (only ? r.status === only : true));
   const text = (field: string, v: string | null) => (MONEY.has(field) ? money(v) : v) || "empty";
   return (
     <>
-      <p className="verdict">{problems ? <><b>{problems} of {rows.length}</b> invoices do not agree.</> : <>All <b>{rows.length}</b> invoices agree.</>}</p>
+      <p className="verdict">{problems ? <><b>{problems} of {rows.length}</b> invoices do not agree.</> : open ? null : <>All <b>{rows.length}</b> invoices agree.</>}
+        {open > 0 && <> <b>{open}</b> could not be checked, because a total is missing.</>}</p>
       <p>A is {s.left_files.join(", ")} ({s.left_count} invoices). B is {s.right_files.join(", ")} ({s.right_count} invoices).</p>
       <table className="totals">
         <thead><tr><th>Currency</th><th className="num">Total in A</th><th className="num">Total in B</th><th className="num">Difference</th></tr></thead>
@@ -74,7 +76,7 @@ function Result({ run }: { run: CrossCheck }) {
       <div className="bar">
         <div className="filters" role="group" aria-label="Filter results">
           <button aria-pressed={!only} onClick={() => setOnly("")}>All <span>{rows.length}</span></button>
-          {(Object.keys(STATUS) as Status[]).map((k) => <button key={k} aria-pressed={only === k} onClick={() => setOnly(k)}>{STATUS[k]} <span>{s[k]}</span></button>)}
+          {(Object.keys(STATUS) as Status[]).map((k) => <button key={k} aria-pressed={only === k} onClick={() => setOnly(k)}>{STATUS[k]} <span>{s[k] ?? 0}</span></button>)}
         </div>
         <a className="button" href={`/api/reconciliations/${run.id}/export.csv`}>Export (CSV)</a>
       </div>
@@ -85,7 +87,8 @@ function Result({ run }: { run: CrossCheck }) {
             <td className="nowrap"><span className={`tag ${r.status === "match" ? "valid" : r.status === "mismatch" ? "failed" : "needs_review"}`}>{STATUS[r.status]}</span></td>
             <td><Entry of={r.left} /></td><td><Entry of={r.right} /></td>
             <td>{r.differences.map((d) => <div key={d.field}>{LABEL[d.field]}: <b>{text(d.field, d.left)}</b> in A, <b>{text(d.field, d.right)}</b> in B</div>)}
-              {r.status === "match" && !!r.unchecked?.length && <small>Not in both files: {r.unchecked.map((u) => LABEL[u]?.toLowerCase()).join(", ")}</small>}</td>
+              {r.status === "unverified" && <div>The total could not be compared. Open the record and fill it in.</div>}
+              {!!r.unchecked?.length && <small>Not in both files: {r.unchecked.map((u) => LABEL[u]?.toLowerCase()).join(", ")}</small>}</td>
           </tr>
         ))}</tbody>
       </table></div>

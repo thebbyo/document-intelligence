@@ -8,13 +8,20 @@ import { Notice, RecordStatus } from "./ui";
 type Props = { record: Rec; active: Field | null; focus: (f: Field | null) => void; open: (id: string | null) => void; many: boolean };
 const KIND = { invoice: "Invoice", receipt: "Receipt", credit_note: "Credit note", other: "Something else" };
 
-export function RecordForm({ record: r, active, focus, open, many }: Props) {
+export function RecordForm({ record: latest, active, focus, open, many }: Props) {
   const client = useQueryClient();
+  const [base, setBase] = useState(latest); // what the edits below started from
+  const behind = latest.version !== base.version;
+  const r = behind ? base : latest;
   const [draft, setDraft] = useState<Draft>(() => toDraft(r));
   const [items, setItems] = useState<DraftItem[]>(() => toDraftItems(r));
   const edits = useMemo(() => changes(r, draft, items), [r, draft, items]);
   const dirty = Object.keys(edits).length > 0;
+  const start = (from: Rec) => { setBase(from); setDraft(toDraft(from)); setItems(toDraftItems(from)); };
+  // A newer version replaces a form nobody has touched. Typed changes stay until their author decides.
+  useEffect(() => { if (behind && !dirty) start(latest); }, [behind, dirty, latest]);
   const store = (next: Rec) => {
+    start(next);
     client.setQueryData(["record", r.id], next);
     for (const key of ["records", "documents", "document", "stats", "review"]) client.invalidateQueries({ queryKey: [key] });
   };
@@ -90,9 +97,10 @@ export function RecordForm({ record: r, active, focus, open, many }: Props) {
       </div>
       <button type="button" className="quiet" onClick={() => setItems([...items, { description: "", quantity: "", unit_price: "", amount: "" }])}>Add a line</button>
 
-      {problem && <Notice tone="error" action={<button type="button" onClick={() => client.invalidateQueries({ queryKey: ["record", r.id] })}>Reload</button>}>{problem.message}</Notice>}
+      {behind && dirty ? <Notice tone="warning" action={<button type="button" onClick={() => { save.reset(); approve.reset(); start(latest); }}>Discard mine and show theirs</button>}>This record was changed by someone else while you were typing. Your changes are still here, but not saved.</Notice>
+        : problem && <Notice tone="error" action={<button type="button" onClick={() => client.invalidateQueries({ queryKey: ["record", r.id] })}>Reload</button>}>{problem.message}</Notice>}
       <div className="commit">
-        <button className="primary" disabled={!dirty || save.isPending}>Save changes</button>
+        <button className="primary" disabled={!dirty || behind || save.isPending}>Save changes</button>
         <button type="button" disabled={dirty || r.status === "approved" || approve.isPending} title={dirty ? "Save your changes first" : undefined} onClick={() => approve.mutate()}>
           {r.status === "approved" ? "Approved" : r.errors + r.warnings > 0 ? "Approve anyway" : "Approve"}</button>
         {dirty && <button type="button" className="quiet" onClick={() => { setDraft(toDraft(r)); setItems(toDraftItems(r)); }}>Undo changes</button>}

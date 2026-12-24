@@ -2,6 +2,7 @@
 
 import json
 import logging
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 
@@ -157,29 +158,42 @@ def read_reply(reply: Reply, pages: list[Page], rules: Extraction) -> Extraction
         quote = getattr(reply, name, None)
         if not quote or not quote.strip():
             continue
-        place = index.find(quote)
-        value, note = quote.strip(), None
+        note = None
         if name in MONEY_FIELDS:
             value = parse_amount(quote, decimal)
+            place = _amount_at(index, value, quote, decimal, signed=name != "discount")
         elif name == "invoice_date":
             hit = find_date(quote, order, default)
             value = hit[0] if hit else None
             note = "Day and month could be swapped" if hit and hit[2] else None
+            place = index.find(quote, lambda printed, want=hit: find_date(printed, order, default) == want)
+        else:
+            place, value = index.find(quote), index.copy(quote)
         if place is None or value is None:
             out.rejected[name] = quote
             continue
         confidence = 0.88 * (0.5 + place.confidence / 2) * (0.6 if note else 1)
         out.put(name, value, Evidence(confidence, place.text, place.page, place.box, "ai", note))
 
+    def printed(quote: str | None) -> Decimal | None:
+        value = parse_amount(quote, decimal) if quote else None
+        return value if value is not None and _amount_at(index, value, quote, decimal) else None
+
     for line in reply.line_items[:2000]:
-        if not line.description or not index.find(line.description[:60]):
-            continue
-        amount = parse_amount(line.amount, decimal) if line.amount and index.find(line.amount) else None
-        if amount is None:
-            continue
-        numbers = [parse_amount(v, decimal) if v and index.find(v) else None for v in (line.quantity, line.unit_price)]
-        out.items.append(Item(line.description, *numbers, amount))
+        description, amount = index.longest_start(line.description or ""), printed(line.amount)
+        if description and amount is not None:
+            out.items.append(Item(description, printed(line.quantity), printed(line.unit_price), amount))
     return out
+
+
+def _amount_at(index: PageIndex, value: Decimal | None, quote: str, decimal: str | None, signed: bool = True):
+    """Where this amount is printed. The same digits with another decimal point or sign are another amount."""
+
+    def means(text: str) -> bool:
+        there = parse_amount(text, decimal)
+        return there is not None and (there == value if signed else abs(there) == abs(value))
+
+    return index.find(quote, means) if value is not None else None
 
 
 def merge(rules: Extraction, ai: Extraction) -> Extraction:

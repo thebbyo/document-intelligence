@@ -9,12 +9,18 @@ from .model import MONEY_FIELDS, Evidence, Extraction, Item, invoice_key
 from .numbers import CURRENCY_CODES, detect_decimal, find_currency, parse_amount
 
 I = re.IGNORECASE
+_PARTY = r"(?:supplier|vendor|seller|merchant|payee|customer|client|buyer)"
+_CODE = r"(?:id|code|no|num|number|nr|ref|reference|#|account|acct|(?:vat|tax|gst|abn|ein)\b.*|address|e-?mail|phone|city|country)"
+# Checked in order. Names on the right of _FALLBACK are used only when nothing better is in the sheet.
 _HEADINGS = [
-    ("due", re.compile(r"due|paid|payment|status|ship(?:ped)?\b|deliver|order", I)),
+    ("amount_due", re.compile(r"^(?:total|amount|balance|net)\W*(?:due|payable|outstanding|owed|owing)\b", I)),
+    ("ignored", re.compile(rf"^{_PARTY}\W*{_CODE}\W*$", I)),
+    ("item_code", re.compile(r"^(?:item|product|part|sku|article)\W*(?:id|code|no|num|number|nr|ref|#)?\W*$", I)),
+    ("ignored", re.compile(r"due|paid|payment|status|ship(?:ped)?\b|deliver|order", I)),
     (
         "invoice_number",
         re.compile(
-            r"^(?:tax\s*)?(?:invoice|inv|bill|document|doc|receipt|voucher)\W*(?:no|num|number|nr|id|ref|#|reference)?\W*$",
+            rf"^(?:{_PARTY}(?:'?s)?\s*)?(?:tax\s*)?(?:invoice|inv|bill|document|doc|receipt|voucher)\W*(?:no|num|number|nr|id|ref|#|reference)?\W*$",
             I,
         ),
     ),
@@ -43,8 +49,9 @@ _HEADINGS = [
     ),
     ("discount", re.compile(r"discount", I)),
     ("shipping", re.compile(r"shipping|freight|carriage", I)),
-    ("total", re.compile(r"total|gross|^amount|^value$", I)),
+    ("total", re.compile(r"total|gross|^amount|^value$|^(?:invoice|inv|bill)\W*(?:amount|amt|value)", I)),
 ]
+_FALLBACK = {"amount_due": "total", "item_code": "description"}
 _ITEM_ROLES = {"quantity", "unit_price", "amount", "description"}
 FOOTER = re.compile(r"^(?:grand\s*)?(?:total|sum|subtotal)s?\b", I)
 
@@ -65,12 +72,16 @@ def find_header(rows: list[list[str]]) -> tuple[int, dict[str, int]] | None:
             name = _role(cell)
             if name and name not in cols:
                 cols[name] = c
-        fields = set(cols) - {"due"}
+        cols.pop("ignored", None)
+        for spare, name in _FALLBACK.items():
+            if spare in cols:
+                cols.setdefault(name, cols[spare])
+                del cols[spare]
+        fields = set(cols)
         if "invoice_number" in fields and len(fields) >= 3 and fields & {"total", "subtotal", "amount"}:
             # An invoice form can say "Invoice No | Date | Total" once; a register fills the rows below.
             below = [r2 for r2 in rows[r + 1 : r + 6] if _cell(r2, cols["invoice_number"])]
             if below and any(re.search(r"\d", _cell(b, cols["invoice_number"])) for b in below):
-                cols.pop("due", None)
                 return r, cols
     return None
 
@@ -145,6 +156,12 @@ def _read_row(page: Page, row, n, cols, decimal, order, width, height) -> Extrac
             continue
         out.put(name, value, Evidence(confidence, raw, page.no, box, "sheet", note))
     return out
+
+
+def unlisted_rows(rows: list[list[str]], items: int) -> int:
+    """How many rows look like entries of a list, when far fewer of them were read as line items."""
+    entries = [r for r in rows if sum(bool(c) for c in r) >= 3 and any(re.search(r"\d", c) for c in r)]
+    return len(entries) if len(entries) >= 5 and items < len(entries) / 2 else 0
 
 
 def as_form(page: Page, rows: list[list[str]]) -> Page:

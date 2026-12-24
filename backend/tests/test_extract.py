@@ -14,6 +14,7 @@ from app.extract import llm, rules, segment
 from app.extract.model import FIELDS, Extraction
 from app.ingest import pdf
 from app.ingest.layout import Page, page_text, words_from_text
+from app.validate import validate
 
 
 def pages_of(data: bytes) -> list[Page]:
@@ -159,6 +160,57 @@ def test_invented_line_items_are_dropped():
         PAGE, reply(items=[{"description": "Consulting", "quantity": "1", "unit_price": "10.00", "amount": "10.00"}])
     )
     assert x.items == []
+
+
+@pytest.mark.parametrize(
+    "name, printed, copied",
+    [
+        ("total", "1,250.00", "125000"),
+        ("total", "1,250.00", "12.5000"),
+        ("total", "-80.00", "80.00"),
+        ("total", "- 80.00", "80.00"),
+        ("total", "80.00", "-80.00"),
+        ("invoice_date", "11/2/2025", "1/12/2025"),
+    ],
+)
+def test_ai_cannot_move_a_decimal_point_a_sign_or_a_slash(name, printed, copied):
+    label = "Total" if name == "total" else "Date"
+    x = ai_reads(f"Acme Ltd\nInvoice No: A-7\n{label}: {printed}\n", reply(**{name: copied}))
+    assert x.get(name) is None and x.rejected == {name: copied}
+
+
+def test_ai_value_is_found_even_after_a_look_alike():
+    x = ai_reads("Acme Ltd\nAccount 125000\nTotal: 1,250.00\n", reply(total="1,250.00"))
+    assert x.get("total") == Decimal("1250.00") and x.evidence["total"].text == "1,250.00"
+
+
+def test_ai_text_is_stored_the_way_the_page_prints_it():
+    assert ai_reads(PAGE, reply(supplier_name="ACME, LTD.")).get("supplier_name") == "Acme Ltd"
+
+
+def test_only_the_printed_part_of_a_line_description_is_kept():
+    text = "Steel bracket for wall mounting, large size, zinc plated finish"
+    page = f"Acme Ltd\nInvoice No: A-7\n{text}    2    5.00    10.00\nTotal: 10.00\n"
+    line = {"description": f"{text} WITH FIVE YEAR WARRANTY", "quantity": "2", "unit_price": "500", "amount": "10.00"}
+    item = ai_reads(page, reply(items=[line])).items[0]
+    assert (item.description, item.unit_price, item.amount) == (text, None, Decimal("10.00"))
+
+
+@pytest.mark.parametrize(
+    "sign, code",
+    [("A$", "AUD"), ("C$", "CAD"), ("CA$", "CAD"), ("AU$", "AUD"), ("HK$", "HKD"), ("S$", "SGD"), ("NZ$", "NZD"),
+     ("R$", "BRL"), ("US$", "USD"), ("€", "EUR")],
+)  # fmt: skip
+def test_dollar_signs_with_a_country_keep_their_country(sign, code):
+    x = read(f"Acme Ltd\nInvoice No: A-7\nSubtotal: {sign}100.00\nTax: {sign}10.00\nTotal: {sign}110.00\n")
+    assert (x.get("currency"), x.get("total")) == (code, Decimal("110.00"))
+    assert "assumed_currency" not in [i.code for i in validate(x)]
+
+
+def test_a_bare_dollar_sign_is_said_to_be_an_assumption():
+    x = read("Acme Ltd\nInvoice No: A-7\nTotal: $110.00\n")
+    issue = next(i for i in validate(x) if i.code == "assumed_currency")
+    assert x.get("currency") == "USD" and issue.severity == "info" and "$" in issue.message
 
 
 def test_ai_disagreement_lowers_confidence_and_arithmetic_decides():

@@ -2,9 +2,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, type UploadResult } from "./api";
+import { batches } from "./format";
 import { Notice } from "./ui";
 
-const BATCH = 20;
 const Add = createContext<(files: File[], copy?: boolean) => Promise<void>>(async () => {});
 export const useAdd = () => useContext(Add);
 
@@ -13,7 +13,7 @@ export function Intake({ children }: { children: ReactNode }) {
   const client = useQueryClient();
   const navigate = useNavigate();
   const [over, setOver] = useState(false);
-  const [sending, setSending] = useState<{ done: number; total: number } | null>(null);
+  const [sending, setSending] = useState<{ done: number; size: number; total: number } | null>(null);
   const [problems, setProblems] = useState<UploadResult[]>([]);
   const depth = useRef(0);
 
@@ -26,9 +26,10 @@ export function Intake({ children }: { children: ReactNode }) {
     if (!files.length) return;
     setProblems([]);
     navigate("/");
-    for (let n = 0; n < files.length; n += BATCH) {
-      const part = files.slice(n, n + BATCH);
-      setSending({ done: n, total: files.length });
+    let done = 0;
+    for (const part of batches(files)) {
+      setSending({ done, size: part.length, total: files.length });
+      done += part.length;
       try {
         show((await api.upload(part, copy)).results);
       } catch (e) {
@@ -75,7 +76,7 @@ export function Intake({ children }: { children: ReactNode }) {
       {children}
       {over && <div className="dropping"><p>Drop to add these files</p></div>}
       <div className="toasts">
-        {sending && <Notice>Uploading {sending.done + 1}–{Math.min(sending.done + BATCH, sending.total)} of {sending.total}</Notice>}
+        {sending && <Notice>Uploading {sending.done + 1}–{sending.done + sending.size} of {sending.total}</Notice>}
         {problems.length > 0 && (
           <Notice tone="warning" action={<button className="quiet" onClick={() => setProblems([])}>Close</button>}>
             {problems.slice(0, 6).map((p, i) => <p key={i}><b>{p.filename}</b>: {p.status === "already_uploaded" ? "already in your inbox, so it was not added again" : p.error}</p>)}

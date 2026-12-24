@@ -6,6 +6,7 @@ from decimal import Decimal
 
 from .config import settings
 from .extract.model import MONEY_FIELDS, Extraction
+from .extract.numbers import AMBIGUOUS_SIGNS, find_currency
 
 D0 = Decimal(0)
 CENT = Decimal("0.02")
@@ -69,17 +70,42 @@ def adds_up(x: Extraction) -> bool:
 
 def validate(x: Extraction, today: date | None = None) -> list[Issue]:
     if x.kind == "other":
-        return [Issue("not_an_invoice", "warning", "No invoice or receipt was recognised here. Check the page.")]
+        unknown = Issue("not_an_invoice", "warning", "No invoice or receipt was recognised here. Check the page.")
+        return [unknown, *_list(x)]
     issues = [
+        *_list(x),
         *_missing(x),
         *_unreadable(x),
         *_amounts(x),
         *_totals(x),
         *_items(x),
         *_dates(x, today or date.today()),
+        *_currency(x),
         *_confidence(x),
     ]
     return issues
+
+
+def _list(x: Extraction):
+    if x.unlisted_rows:
+        yield Issue(
+            "looks_like_a_list",
+            "warning",
+            f"This sheet has {x.unlisted_rows:,} rows that look like a list, but its headings were not recognised. "
+            "Name the columns Invoice number, Date, Supplier and Total, and upload it again.",
+        )
+
+
+def _currency(x: Extraction):
+    ev = x.evidence.get("currency")
+    hit = find_currency(ev.text) if ev and ev.source != "manual" else None
+    if hit and hit[1] in AMBIGUOUS_SIGNS:
+        yield Issue(
+            "assumed_currency",
+            "info",
+            f'Only "{hit[1]}" is printed, which several currencies share. {x.get("currency")} is an assumption.',
+            "currency",
+        )
 
 
 def _missing(x: Extraction):
