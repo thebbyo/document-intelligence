@@ -25,6 +25,8 @@ click==8.5.1
     # via
     #   huggingface-hub
     #   uvicorn
+defusedxml==0.7.1
+    # via -r requirements.txt
 docstring-parser==0.18.0
     # via anthropic
 et-xmlfile==2.0.0

@@ -1,0 +1,205 @@
+{
+ "label": "Rules plus Qwen 2.5 3B (Ollama, CPU)",
+ "date": "2026-12-24",
+ "machine": "8 CPU threads, x86_64, no GPU",
+ "ai": {
+  "provider": "openai",
+  "mode": "auto",
+  "model": "qwen2.5:3b"
+ },
+ "groups": [
+  {
+   "name": "Public receipts (photos)",
+   "about": "naver-clova-ix/cord-v2, test split: real till receipts",
+   "files": 20,
+   "pages": 20,
+   "failed_files": 0,
+   "records": 20,
+   "records_found": 20,
+   "fields_labelled": 41,
+   "field_accuracy": 0.6098,
+   "records_all_fields_right": 0.45,
+   "invented": 4,
+   "flagged": 20,
+   "wrong_fields": 20,
+   "wrong_fields_not_flagged": 0,
+   "fields": {
+    "subtotal": {
+     "n": 14,
+     "right": 8,
+     "wrong": 3,
+     "missed": 3,
+     "invented": 3
+    },
+    "tax": {
+     "n": 8,
+     "right": 4,
+     "wrong": 3,
+     "missed": 1,
+     "invented": 0
+    },
+    "total": {
+     "n": 19,
+     "right": 13,
+     "wrong": 5,
+     "missed": 1,
+     "invented": 1
+    }
+   },
+   "seconds_wall": 505.5,
+   "page_ms_median": 3358,
+   "page_ms_p95": 7527,
+   "misses": [
+    [
+     "receipts-0.jpg",
+     "subtotal",
+     "60.0000",
+     "60000",
+     true
+    ],
+    [
+     "receipts-0.jpg",
+     "tax",
+     "5.4550",
+     "5455",
+     true
+    ],
+    [
+     "receipts-0.jpg",
+     "total",
+     "60.0000",
+     "60000",
+     true
+    ],
+    [
+     "receipts-2.jpg",
+     "subtotal",
+     null,
+     "28000",
+     true
+    ],
+    [
+     "receipts-2.jpg",
+     "total",
+     "1.0000",
+     "28000",
+     true
+    ],
+    [
+     "receipts-4.jpg",
+     "subtotal",
+     null,
+     "194000",
+     true
+    ],
+    [
+     "receipts-4.jpg",
+     "total",
+     "200000.0000",
+     "174600",
+     true
+    ],
+    [
+     "receipts-5.jpg",
+     "subtotal",
+     "28.1820",
+     "28182",
+     true
+    ],
+    [
+     "receipts-5.jpg",
+     "tax",
+     "2.8180",
+     "2818",
+     true
+    ],
+    [
+     "receipts-5.jpg",
+     "total",
+     "31.0000",
+     "31000",
+     true
+    ],
+    [
+     "receipts-7.jpg",
+     "tax",
+     "16001.0000",
+     "10091",
+     true
+    ],
+    [
+     "receipts-9.jpg",
+     "subtotal",
+     "50000.0000",
+     "36000",
+     true
+    ],
+    [
+     "receipts-9.jpg",
+     "total",
+     "50000.0000",
+     null,
+     true
+    ],
+    [
+     "receipts-11.jpg",
+     "subtotal",
+     "230000.0000",
+     null,
+     true
+    ],
+    [
+     "receipts-12.jpg",
+     "subtotal",
+     "120000.0000",
+     null,
+     true
+    ],
+    [
+     "receipts-13.jpg",
+     "subtotal",
+     null,
+     "46636",
+     true
+    ],
+    [
+     "receipts-13.jpg",
+     "tax",
+     null,
+     "4664",
+     true
+    ],
+    [
+     "receipts-13.jpg",
+     "total",
+     null,
+     "51300",
+     true
+    ],
+    [
+     "receipts-14.jpg",
+     "total",
+     "526.0000",
+     "281435",
+     true
+    ],
+    [
+     "receipts-18.jpg",
+     "subtotal",
+     "156000.0000",
+     null,
+     true
+    ]
+   ],
+   "items": {
+    "labelled": 39,
+    "read": 43,
+    "right_amount": 29,
+    "recall": 0.7436,
+    "precision": 0.6744,
+    "quantity": null,
+    "description_similarity": 0.9377
+   }
+  }
+ ]
+}

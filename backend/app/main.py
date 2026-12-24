@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Request, Response
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from .api import documents, reconciliations, records
@@ -28,7 +28,7 @@ app = FastAPI(
     title="Document Intelligence API",
     version="1.0.0",
     lifespan=lifespan,
-    docs_url="/api/docs",
+    docs_url=None,  # its page loads scripts from a CDN; ours is served from here
     redoc_url=None,
     openapi_url="/api/openapi.json",
 )
@@ -48,6 +48,11 @@ def health() -> dict:
     with tx() as conn:
         conn.execute("SELECT 1")
     return {"status": "ok"}
+
+
+@app.get("/api/docs", include_in_schema=False)
+def api_docs() -> RedirectResponse:
+    return RedirectResponse("/api-docs.html")
 
 
 @app.post("/api/session", tags=["system"])

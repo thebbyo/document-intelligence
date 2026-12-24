@@ -5,7 +5,7 @@ services:
   tests:
     build: { context: ., target: dev }
     command: ["pytest"]
-    environment: { DATABASE_URL: "postgresql://docintel:docintel@db:5432/docintel", DATA_DIR: /tmp/data }
+    environment: { DATABASE_URL: "postgresql://docintel:docintel@db:5432/docintel", DATA_DIR: /tmp/data, COVERAGE_FILE: /tmp/.coverage }
     depends_on: { db: { condition: service_healthy } }
   db:
     image: pgvector/pgvector:pg16

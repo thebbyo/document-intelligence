@@ -1,6 +1,7 @@
 """Field extraction, bundle splitting and the AI path, which must never add a value the page lacks."""
 
 import tempfile
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -198,3 +199,9 @@ def test_openai_format_errors(config, monkeypatch):
     ):
         with pytest.raises(llm.ModelUnavailable):
             answer(status, body)
+
+
+@pytest.mark.parametrize("style", range(4))
+def test_a_blank_customer_is_missing_not_an_address(style):
+    x = rules.extract(segment.split(pages_of(S.pdf(replace(S.make(77, style=style), customer_name=""))))[0])
+    assert x.get("customer_name") is None and x.get("supplier_name")

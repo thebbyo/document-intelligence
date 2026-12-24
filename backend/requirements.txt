@@ -10,6 +10,7 @@ numpy>=2
 pytesseract>=0.3.13
 rapidocr-onnxruntime>=1.4
 openpyxl>=3.1
+defusedxml>=0.7  # openpyxl uses it when present, which refuses XML entity tricks
 xlrd>=2.0
 charset-normalizer>=3.4
 python-dateutil>=2.9

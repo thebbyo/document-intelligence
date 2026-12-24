@@ -319,7 +319,8 @@ _WEAK_PARTY = re.compile(
 def _parties(out: Extraction, lines: Lines) -> None:
     customer = _party(lines, L.CUSTOMER)
     supplier = _party(lines, L.SUPPLIER)
-    if customer is None and (ship := _party(lines, L.SHIP_TO)):
+    asked = any(L.CUSTOMER.match(s.text) and not _WEAK_PARTY.match(s.text.strip(" :.")) for line in lines for s in line)
+    if customer is None and not asked and (ship := _party(lines, L.SHIP_TO)):
         ship[1].confidence *= 0.75
         ship[1].note = "Taken from the delivery address"
         customer = ship
@@ -352,6 +353,11 @@ def _party(lines: Lines, label: re.Pattern) -> tuple[str, Evidence] | None:
                 return name
             right = nxt.x0 - 0.005 if nxt is not None else 1.0
             for under in below(lines, i, seg, right):
+                # The name was left blank when an address or a wide gap comes first.
+                if _ADDRESS.match(under.text) and not _COMPANY.search(under.text):
+                    break
+                if under.y0 - seg.y1 > 4 * (seg.y1 - seg.y0):
+                    break
                 if name := _name(under, 0):
                     return name
     return None

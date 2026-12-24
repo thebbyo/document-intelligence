@@ -11,6 +11,8 @@ MODEL = "BAAI/bge-small-en-v1.5"
 def _model():
     from fastembed import TextEmbedding
 
+    from . import onnx  # noqa: F401  usage reporting off before a model loads
+
     return TextEmbedding(MODEL, cache_dir=str(settings().model_dir), threads=1, local_files_only=True)
 
 

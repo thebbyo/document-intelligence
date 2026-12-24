@@ -127,8 +127,10 @@ def _tesseract(grey: np.ndarray) -> tuple[list[Word], float]:
     words, weight, total = [], 0, 0.0
     for text, conf, x, y, bw, bh in zip(*(data[k] for k in ("text", "conf", "left", "top", "width", "height"))):
         text, conf = clean(text).strip(), float(conf)
-        if not text or conf < 0 or not re.search(r"\w|[$€£¥₹%#]", text):
+        if not text or conf < 0 or not re.search(r"\w|[$€£¥₹%#&+@]", text):
             continue
+        # No English word starts "lr" or "ln"; that is a capital I in a plain typeface.
+        text = re.sub(r"^l(?=[bcdfghjkmnpqrstvwxz][a-z])", "I", text)
         # A "word" as tall as a paragraph is a rule or a stamp edge.
         if bh > 0.15 * h:
             continue
@@ -150,6 +152,8 @@ def _orientation(grey: np.ndarray) -> int:
 @lru_cache(maxsize=1)
 def _engine():
     from rapidocr_onnxruntime import RapidOCR  # loads three models, so only when first needed
+
+    from .. import onnx  # noqa: F401
 
     # One thread each: the worker pool already uses every core.
     return RapidOCR(intra_op_num_threads=1, inter_op_num_threads=1)

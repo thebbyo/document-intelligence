@@ -1,0 +1,45 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
+
+jobs:
+  backend:
+    name: Backend lint and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose -f docker-compose.test.yml build
+      - name: Lint
+        run: docker run --rm -v "$PWD:/repo" -w /repo/backend --user root docintel-test-tests sh -c "ruff check . ../eval && ruff format --check . ../eval"
+      - name: Test
+        run: docker compose -f docker-compose.test.yml run --rm -T tests pytest -ra --durations=5 --cov=app --cov-report=term
+
+  frontend:
+    name: Frontend types, tests and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults: { run: { working-directory: frontend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npm audit --omit=dev --audit-level=high
+
+  system:
+    name: Start the real stack and process real files
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build --wait --wait-timeout 180
+      - name: Process every sample file
+        run: python3 eval/smoke.py http://localhost:8000 frontend/public/samples
+      - if: failure()
+        run: docker compose logs --tail 200

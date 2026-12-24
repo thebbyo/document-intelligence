@@ -2,6 +2,7 @@
 
 import io
 import zipfile
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -208,3 +209,24 @@ def test_tilted_tables_keep_their_rows_and_narrow_columns(dpi, seed, level):
     # OCR may still lose or misread a digit on a poor picture; the checks in validate.py are there to catch it.
     want = [(i["quantity"], i["amount"]) for i in truth.items]
     assert sum((i.quantity, i.amount) in want for i in items) >= (4 if level == 1 else 3)
+
+
+def test_ocr_keeps_the_ampersand_in_a_name():
+    truth = replace(S.make(3101, style=0), customer_name="Harrow & Finch Holdings")
+    page, _ = ocr.read_image(S.pictures(S.pdf(truth))[0], 1)
+    assert "Harrow & Finch Holdings" in page_text(page)
+
+
+def test_xml_entities_in_a_workbook_are_refused(on_disk):
+    """The "billion laughs" trick: a small file whose text grows without end when read."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(S.register_xlsx([S.make(1)]))) as good, zipfile.ZipFile(out, "w") as bad:
+        for name in good.namelist():
+            data = good.read(name)
+            if name == "xl/worksheets/sheet1.xml":
+                data = b'<!DOCTYPE x [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;">]>' + data.replace(
+                    b"<sheetData>", b'<sheetData><row><c t="inlineStr"><is><t>&b;</t></is></c></row>'
+                )
+            bad.writestr(name, data)
+    with pytest.raises(PermanentError):
+        list(sheet.read_sheets(on_disk(out.getvalue(), "x.xlsx"), "xlsx"))

@@ -73,7 +73,7 @@ SHIP_TO = re.compile(r"(?:ship(?:ped)?\s*to|deliver(?:y|ed)?\s*(?:to|address)|co
 TITLE = re.compile(r"\b(tax\s*invoice|invoice|receipt|credit\s*(?:note|memo)|bill|rechnung|facture|factura)\b", I)
 NOISE_NAME = re.compile(
     r"^(?:tax\s*)?(?:invoice|receipt|credit\s*(?:note|memo)|bill|original|copy|duplicate|page\b.*|statement|sheet\d*|date|no|"
-    r"welcome.*|thank.*|cash|table.*|order.*|dine.*|take.*|www\..*|https?:.*|.*@.*|tel\b.*|phone\b.*|fax\b.*|gst.*|vat.*|abn.*)[\s:.#]*$",
+    r"welcome.*|thank.*|cash|table.*|order.*|dine.*|take.*|www\..*|https?:.*|.*@.*|tel\b.*|phone\b.*|fax\b.*|gst.*|vat.*|abn.*|inc|llc|ltd|ag|gmbh|co|corp|plc)[\s:.#]*$",
     I,
 )
 PAGE_OF = re.compile(r"\b(?:page|pg\.?|seite)\s*[:#]?\s*(\d{1,4})\s*(?:of|/|von)\s*(\d{1,4})\b", I)
