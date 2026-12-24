@@ -143,13 +143,17 @@ shares its wording with the goods. Picking at random would be right 1 time in 15
 
 The first 20 test receipts, with the rules alone and with a small free model (Qwen 2.5 3B) running locally on the CPU.
 
-| Extractor | Receipts | Subtotal | Tax | Total | All fields | Invented | Time per receipt |
+| Extractor | Receipts | Subtotal | Tax | Total | All fields | Extra values | Time per receipt |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Rules only, no AI model | 20 | 50.0% | 50.0% | 52.6% | 51.2% | 0 | 2 s |
 | Rules plus Qwen 2.5 3B (Ollama, CPU) | 20 | 57.1% | 50.0% | 68.4% | 61.0% | 4 | 25 s |
 
-The model only proposes text. A proposal counts only if the code finds the same text on the page, so a model that
-makes something up produces a rejected value and not a wrong one.
+It helps, mostly with totals, at about twelve times the processing time (and with 2 worker
+processes instead of 4). Twenty receipts are few, so read this as a
+direction and not a precise gain.
+
+Text that is not on the page is always dropped. That does not stop the model from putting a number that *is* on the page in
+the wrong field, and this small model did so 4 times ("Extra values"). Every one of those records was sent to review.
 
 The Claude integration has unit tests with recorded replies, but it has **not been measured here** because no API key was available.
 

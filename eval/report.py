@@ -107,9 +107,15 @@ def main(folder: Path, out: Path) -> None:
             + [pct(g["field_accuracy"]), g["invented"], f"{g['seconds_wall'] / g['files']:.0f} s"]
             for label, g in extra
         ]
+        small = extra[1][1]
+        missed = small["wrong_fields_not_flagged"]
         ai = AI.format(
+            extra=small["invented"],
+            silent="Every one of those records was sent to review."
+            if not missed
+            else f"{missed} wrong or missing fields were on records not sent to review.",
             table=table(
-                ["Extractor", "Receipts", "Subtotal", "Tax", "Total", "All fields", "Invented", "Time per receipt"],
+                ["Extractor", "Receipts", "Subtotal", "Tax", "Total", "All fields", "Extra values", "Time per receipt"],
                 rows,
             )
         )
@@ -193,8 +199,12 @@ The first 20 test receipts, with the rules alone and with a small free model (Qw
 
 {table}
 
-The model only proposes text. A proposal counts only if the code finds the same text on the page, so a model that
-makes something up produces a rejected value and not a wrong one.
+It helps, mostly with totals, at about twelve times the processing time (and with 2 worker
+processes instead of 4). Twenty receipts are few, so read this as a
+direction and not a precise gain.
+
+Text that is not on the page is always dropped. That does not stop the model from putting a number that *is* on the page in
+the wrong field, and this small model did so {extra} times ("Extra values"). {silent}
 
 The Claude integration has unit tests with recorded replies, but it has **not been measured here** because no API key was available.
 """
