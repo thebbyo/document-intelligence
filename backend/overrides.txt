@@ -1,0 +1,2 @@
+# rapidocr asks for the desktop OpenCV build, which needs X11 libraries. The headless build replaces it.
+opencv-python ; sys_platform == 'never'

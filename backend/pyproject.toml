@@ -1,0 +1,17 @@
+[tool.ruff]
+line-length = 165
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "B", "S", "I", "UP"]
+# S608: every dynamic SQL fragment is a constant from this code; values are always bound parameters.
+# B905: zips here pair lists built together. B008: FastAPI declares dependencies this way.
+ignore = ["S608", "B905", "B008", "E741"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "/eval", "../eval"]
+addopts = "-q --strict-markers"

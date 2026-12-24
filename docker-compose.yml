@@ -1,0 +1,48 @@
+# docker compose up --build        then open http://localhost:8000
+# docker compose --profile ai up   adds a free local language model (see README)
+name: docintel
+
+x-app: &app
+  image: ${DOCINTEL_IMAGE:-docintel:local}
+  build: { context: ., target: runtime }
+  restart: unless-stopped
+  env_file: [{ path: .env, required: false }]
+  environment: &env
+    DATABASE_URL: postgresql://docintel:${POSTGRES_PASSWORD:-docintel}@db:5432/docintel
+  volumes: [files:/data]
+  depends_on: { db: { condition: service_healthy } }
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  read_only: true
+  tmpfs: [/tmp]
+
+services:
+  api:
+    <<: *app
+    # Local only by default. Set API_KEYS before publishing this port more widely.
+    ports: ["${DOCINTEL_BIND:-127.0.0.1}:${DOCINTEL_PORT:-8000}:8000"]
+    mem_limit: 2g
+
+  worker:
+    <<: *app
+    command: ["python", "-m", "app.worker"]
+    healthcheck: { disable: true }
+    mem_limit: ${WORKER_MEMORY:-6g}
+    stop_grace_period: 30s
+
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment: { POSTGRES_USER: docintel, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-docintel}", POSTGRES_DB: docintel }
+    volumes: [db:/var/lib/postgresql/data]
+    shm_size: 256m
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U docintel"], interval: 3s, timeout: 3s, retries: 20 }
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: [ai]
+    volumes: [ollama:/root/.ollama]
+    entrypoint: ["/bin/sh", "-c", "ollama serve & sleep 3; ollama pull $${MODEL}; wait"]
+    environment: { MODEL: "${AI_MODEL:-qwen2.5:3b}" }
+
+volumes: { files: {}, db: {}, ollama: {} }
