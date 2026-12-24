@@ -97,7 +97,7 @@ export function RecordForm({ record: latest, active, focus, open, many }: Props)
       </div>
       <button type="button" className="quiet" onClick={() => setItems([...items, { description: "", quantity: "", unit_price: "", amount: "" }])}>Add a line</button>
 
-      {behind && dirty ? <Notice tone="warning" action={<button type="button" onClick={() => { save.reset(); approve.reset(); start(latest); }}>Discard mine and show theirs</button>}>This record was changed by someone else while you were typing. Your changes are still here, but not saved.</Notice>
+      {behind && dirty ? <Notice tone="warning" action={<button type="button" onClick={() => { save.reset(); approve.reset(); start(latest); }}>Show theirs</button>}>This record was changed by someone else while you were typing. Your changes are not saved. Showing theirs discards yours.</Notice>
         : problem && <Notice tone="error" action={<button type="button" onClick={() => client.invalidateQueries({ queryKey: ["record", r.id] })}>Reload</button>}>{problem.message}</Notice>}
       <div className="commit">
         <button className="primary" disabled={!dirty || behind || save.isPending}>Save changes</button>
