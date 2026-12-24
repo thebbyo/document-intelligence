@@ -1,11 +1,11 @@
 # Test results
 
-From [run 51591766359](https://github.com/thebbyo/document-intelligence/actions/runs/51591766359) of the CI pipeline on 24 December 2026,
+From [run 51593707368](https://github.com/thebbyo/document-intelligence/actions/runs/51593707368) of the CI pipeline on 24 December 2026,
 on a clean GitHub machine. The same three jobs run on every push. All passed.
 
 | Job | Result |
 | --- | --- |
-| Backend: lint, format, tests against a real PostgreSQL | **226 passed**, 0 failed, 90% of lines covered |
+| Backend: lint, format, tests against a real PostgreSQL | **235 passed**, 0 failed, 90% of lines covered |
 | Frontend: types, tests, build, dependency audit | **6 passed**, 0 failed, no known vulnerabilities |
 | Whole system: started from nothing, real files through the HTTP API | all files and the cross-check as expected |
 
@@ -19,7 +19,7 @@ A test function may run with many inputs, so there are fewer functions than test
 | --- | --- | --- |
 | `test_parsing.py` | 9 | Amounts, dates and currencies in many formats; text that must be refused |
 | `test_ingest.py` | 23 | Every file type, rotated and tilted scans, damaged files, zip bombs, XML entities, encodings |
-| `test_extract.py` | 22 | Fields on every layout, bundles, missing values, and that a model cannot add or alter a value |
+| `test_extract.py` | 24 | Fields on every layout, bundles, missing values, and that a model cannot add or alter a value |
 | `test_register.py` | 6 | Spreadsheet headings people use, cells that do not fit, a long list saved quickly |
 | `test_validate.py` | 12 | Each check, and that a consistent invoice raises none |
 | `test_pipeline.py` | 18 | The job queue: one worker per job, retries, dead and hung workers, eight workers on one file |
@@ -43,7 +43,7 @@ app/extract/dates.py            53      1    98%
 app/extract/find.py             49      1    98%
 app/extract/ground.py           59      1    98%
 app/extract/labels.py           22      0   100%
-app/extract/llm.py             156     28    82%
+app/extract/llm.py             156     14    91%
 app/extract/model.py            64      0   100%
 app/extract/numbers.py          75      3    96%
 app/extract/register.py        100      6    94%
@@ -67,15 +67,15 @@ app/store.py                   114      1    99%
 app/validate.py                130      5    96%
 app/worker.py                   82     56    32%
 ------------------------------------------------
-TOTAL                         2997    312    90%
+TOTAL                         2997    298    90%
 
 ============================= slowest 5 durations ==============================
-11.22s call     tests/test_register.py::test_a_large_register_is_saved_quickly_and_its_duplicates_found
-4.10s call     tests/test_api.py::test_a_page_that_kills_the_renderer_does_not_kill_the_api
-3.92s call     tests/test_pipeline.py::test_many_workers_on_one_file_do_not_block_each_other
-2.78s call     tests/test_pipeline.py::test_large_bundle_end_to_end
-2.61s call     tests/test_api.py::test_many_page_pictures_at_once
-226 passed, 1 warning in 57.24s
+7.12s call     tests/test_register.py::test_a_large_register_is_saved_quickly_and_its_duplicates_found
+3.53s call     tests/test_api.py::test_a_page_that_kills_the_renderer_does_not_kill_the_api
+3.28s call     tests/test_pipeline.py::test_many_workers_on_one_file_do_not_block_each_other
+2.27s call     tests/test_api.py::test_many_page_pictures_at_once
+2.26s call     tests/test_pipeline.py::test_large_bundle_end_to_end
+235 passed, 1 warning in 49.07s
 ```
 
 `worker.py` shows low coverage because its processes are started and killed from outside, where coverage is not recorded. The tests
@@ -84,11 +84,12 @@ that kill a hung worker and recover its jobs do run it.
 ## Frontend output
 
 ```
-^[[32m✓^[[39m src/format.test.ts ^[[2m(^[[22m^[[2m6 tests^[[22m^[[2m)^[[22m^[[32m 5^[[2mms^[[22m^[[39m
-^[[2m Test Files ^[[22m ^[[1m^[[32m1 passed^[[39m^[[22m^[[90m (1)^[[39m
-^[[2m      Tests ^[[22m ^[[1m^[[32m6 passed^[[39m^[[22m^[[90m (6)^[[39m
-✓ 82 modules transformed.
-^[[32m✓ built in 196ms^[[39m
+found 0 vulnerabilities
+✓ src/format.test.ts (6 tests) 7ms
+Test Files  1 passed (1)
+Tests  6 passed (6)
+✓ built in 153ms
+found 0 vulnerabilities
 ```
 
 ## Whole system output
@@ -103,6 +104,6 @@ ok   cross-check (8, 3, 2, 1)
 
 ## Not covered
 
-- The Claude integration is tested with recorded replies, not against the live service.
+- The Claude integration is tested through the real SDK against a stand-in server, not against the live service.
 - The interface has no automated browser tests. It was driven by script in Chrome before release, and the
   [walkthrough](walkthrough/record.mjs) is one such script.
