@@ -1,4 +1,5 @@
 """What extraction produces, whichever extractor ran."""
+
 import re
 from dataclasses import dataclass, field
 from datetime import date
@@ -12,6 +13,7 @@ FIELDS = ("invoice_number", "invoice_date", "supplier_name", "customer_name", "c
 @dataclass
 class Evidence:
     """Where a value came from. `text` is verbatim, so a reviewer can compare it with the page."""
+
     confidence: float
     text: str = ""
     page: int | None = None
@@ -20,8 +22,13 @@ class Evidence:
     note: str | None = None
 
     def dump(self) -> dict:
-        out = {"confidence": round(self.confidence, 2), "text": self.text[:300], "page": self.page,
-               "source": self.source, "box": [round(v, 4) for v in self.box] if self.box else None}
+        out = {
+            "confidence": round(self.confidence, 2),
+            "text": self.text[:300],
+            "page": self.page,
+            "source": self.source,
+            "box": [round(v, 4) for v in self.box] if self.box else None,
+        }
         if self.note:
             out["note"] = self.note
         return out
@@ -72,7 +79,9 @@ def invoice_key(number: str | None) -> str | None:
     return re.sub(r"^0+(?=\d)", "", key) or None
 
 
-_LEGAL = re.compile(r"\b(incorporated|inc|llc|ltd|limited|gmbh|corp|corporation|co|company|plc|llp|pvt|private|sa|srl|bv|ag|pte|sdn|bhd)\b")
+_LEGAL = re.compile(
+    r"\b(incorporated|inc|llc|ltd|limited|gmbh|corp|corporation|co|company|plc|llp|pvt|private|sa|srl|bv|ag|pte|sdn|bhd)\b"
+)
 
 
 def party_key(name: str | None) -> str | None:

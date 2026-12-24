@@ -31,6 +31,7 @@ class ItemIn(Strict):
 
 class RecordPatch(Strict):
     """Send only what changed. An explicit null clears a field."""
+
     version: int
     kind: Literal["invoice", "receipt", "credit_note", "other"] | None = None
     invoice_number: Name | None = None
@@ -42,12 +43,18 @@ class RecordPatch(Strict):
     discount: Money | None = None
     shipping: Money | None = None
     total: Money | None = None
-    currency: Annotated[str, StringConstraints(strip_whitespace=True, to_upper=True, pattern=r"^[A-Za-z]{3}$")] | None = None
+    currency: (
+        Annotated[str, StringConstraints(strip_whitespace=True, to_upper=True, pattern=r"^[A-Za-z]{3}$")] | None
+    ) = None
     line_items: list[ItemIn] | None = Field(None, max_length=2000)
 
 
 class ApproveIn(Strict):
     version: int
+
+
+class DocumentPatch(Strict):
+    is_copy: bool
 
 
 class ReprocessIn(Strict):

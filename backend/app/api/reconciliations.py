@@ -19,29 +19,44 @@ def create(who: Actor, body: ReconcileIn) -> dict:
     if set(body.left) & set(body.right):
         raise HTTPException(422, "The same document is on both sides.")
     with tx() as conn:
-        docs = {r["id"]: r for r in conn.execute("SELECT id, filename, status FROM documents WHERE id = ANY(%s)", ([*body.left, *body.right],))}
+        docs = {
+            r["id"]: r
+            for r in conn.execute(
+                "SELECT id, filename, status FROM documents WHERE id = ANY(%s)", ([*body.left, *body.right],)
+            )
+        }
         if len(docs) < len({*body.left, *body.right}):
             raise HTTPException(404, "One of the documents was not found.")
         waiting = [d["filename"] for d in docs.values() if d["status"] in ("queued", "processing")]
         if waiting:
             raise HTTPException(409, f"Still processing: {', '.join(waiting[:3])}. Try again when it is done.")
-        left, right = (conn.execute(
-            f"SELECT r.id, r.document_id, d.filename, r.page_from, r.invoice_number, {', '.join('r.' + c for c in COMPARED)} "  # noqa: S608
-            "FROM records r JOIN documents d ON d.id = r.document_id WHERE r.document_id = ANY(%s) AND r.kind <> 'other' ORDER BY r.ord",
-            (ids,)).fetchall() for ids in (body.left, body.right))
+        left, right = (
+            conn.execute(
+                f"SELECT r.id, r.document_id, d.filename, r.page_from, r.invoice_number, {', '.join('r.' + c for c in COMPARED)} "  # noqa: S608
+                "FROM records r JOIN documents d ON d.id = r.document_id WHERE r.document_id = ANY(%s) AND r.kind <> 'other' ORDER BY r.ord",
+                (ids,),
+            ).fetchall()
+            for ids in (body.left, body.right)
+        )
         if not left or not right:
             raise HTTPException(422, "One side has no invoices to compare.")
         summary, rows = reconcile(left, right)
         for side, ids in (("left_files", body.left), ("right_files", body.right)):
             summary[side] = [docs[i]["filename"] for i in ids]
-        return conn.execute("INSERT INTO reconciliations (left_ids, right_ids, summary, rows, actor) VALUES (%s,%s,%s,%s,%s) RETURNING *",
-                            (body.left, body.right, Jsonb(summary), Jsonb(rows), who)).fetchone()
+        return conn.execute(
+            "INSERT INTO reconciliations (left_ids, right_ids, summary, rows, actor) VALUES (%s,%s,%s,%s,%s) RETURNING *",
+            (body.left, body.right, Jsonb(summary), Jsonb(rows), who),
+        ).fetchone()
 
 
 @router.get("")
 def recent(who: Actor) -> dict:
     with tx() as conn:
-        return {"reconciliations": conn.execute("SELECT id, summary, actor, created_at FROM reconciliations ORDER BY created_at DESC LIMIT 50").fetchall()}
+        return {
+            "reconciliations": conn.execute(
+                "SELECT id, summary, actor, created_at FROM reconciliations ORDER BY created_at DESC LIMIT 50"
+            ).fetchall()
+        }
 
 
 @router.get("/{run_id}")
@@ -58,6 +73,12 @@ def export(who: Actor, run_id: UUID):
     run = get(who, run_id)
     names = ("invoice_number", "total")
     header = ["status", *(f"{side}_{n}" for side in ("left", "right") for n in ("filename", *names)), "differences"]
-    rows = ([r["status"], *((r[side] or {}).get(n) for side in ("left", "right") for n in ("filename", *names)),
-             "; ".join(f"{d['field']}: {d['left']} / {d['right']}" for d in r["differences"])] for r in run["rows"])
+    rows = (
+        [
+            r["status"],
+            *((r[side] or {}).get(n) for side in ("left", "right") for n in ("filename", *names)),
+            "; ".join(f"{d['field']}: {d['left']} / {d['right']}" for d in r["differences"]),
+        ]
+        for r in run["rows"]
+    )
     return csv_response("cross-check.csv", header, rows)

@@ -1,4 +1,5 @@
 """Reading values that sit beside or beneath a label."""
+
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -53,7 +54,7 @@ def money_in(seg: Segment, decimal: str | None, start: int = 0) -> list[Money]:
 def below(lines: Lines, at: int, seg: Segment, right: float | None = None, reach: int = 3) -> Iterator[Segment]:
     """Segments under `seg` in the same column, nearest first."""
     right = right if right is not None else seg.x1 + 0.02
-    for line in lines[at + 1: at + 1 + reach]:
+    for line in lines[at + 1 : at + 1 + reach]:
         if line[0].page != seg.page:
             return
         for s in line:

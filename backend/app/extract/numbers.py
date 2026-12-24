@@ -1,19 +1,39 @@
 """Money parsing that respects both 1,234.56 and 1.234,56."""
+
 import re
 from collections.abc import Iterable
 from decimal import Decimal, InvalidOperation
 
-CURRENCY_SIGNS = {"$": "USD", "€": "EUR", "£": "GBP", "¥": "JPY", "₹": "INR", "₩": "KRW", "₺": "TRY", "₫": "VND",
-                  "฿": "THB", "₱": "PHP", "৳": "BDT", "₽": "RUB", "₦": "NGN", "zł": "PLN", "Rp": "IDR", "RM": "MYR"}
+CURRENCY_SIGNS = {
+    "$": "USD",
+    "€": "EUR",
+    "£": "GBP",
+    "¥": "JPY",
+    "₹": "INR",
+    "₩": "KRW",
+    "₺": "TRY",
+    "₫": "VND",
+    "฿": "THB",
+    "₱": "PHP",
+    "৳": "BDT",
+    "₽": "RUB",
+    "₦": "NGN",
+    "zł": "PLN",
+    "Rp": "IDR",
+    "RM": "MYR",
+}
 AMBIGUOUS_SIGNS = {"$", "¥"}
 CURRENCY_CODES = set(
     "USD EUR GBP JPY INR CNY AUD CAD CHF SEK NOK DKK PLN CZK HUF RON BGN TRY RUB UAH ILS AED SAR QAR KWD BHD OMR EGP "
-    "ZAR NGN KES GHS MAD BRL MXN ARS CLP COP PEN SGD HKD TWD KRW THB MYR IDR PHP VND BDT PKR LKR NPR NZD ISK".split())
+    "ZAR NGN KES GHS MAD BRL MXN ARS CLP COP PEN SGD HKD TWD KRW THB MYR IDR PHP VND BDT PKR LKR NPR NZD ISK".split()
+)
 
 _SIGN = r"(?:US\$|A\$|C\$|HK\$|S\$|[$€£¥₹₩₺₫฿₱৳₽₦]|zł|Rp\.?|RM|Rs\.?|[A-Z]{3}(?=\s?[\d(-]))"
-MONEY = re.compile(rf"(?<![\w.,/-])(?P<open>\()?(?P<neg>[-−–]\s?)?(?P<sign>{_SIGN})?\s?(?P<neg2>[-−–])?"
-                   rf"(?P<digits>\d[\d.,']*(?:[ \u00a0]\d{{3}}(?!\d)[\d.,]*)*|[.,]\d{{2}})"
-                   rf"(?P<tail>\s?(?:€|£|zł|₫|(?:{'|'.join(sorted(CURRENCY_CODES))})\b)|-(?=\s|$)|(?=\)))?\)?(?!\s?%|[\w/]|[.,']\d)")
+MONEY = re.compile(
+    rf"(?<![\w.,/-])(?P<open>\()?(?P<neg>[-−–]\s?)?(?P<sign>{_SIGN})?\s?(?P<neg2>[-−–])?"
+    rf"(?P<digits>\d[\d.,']*(?:[ \u00a0]\d{{3}}(?!\d)[\d.,]*)*|[.,]\d{{2}})"
+    rf"(?P<tail>\s?(?:€|£|zł|₫|(?:{'|'.join(sorted(CURRENCY_CODES))})\b)|-(?=\s|$)|(?=\)))?\)?(?!\s?%|[\w/]|[.,']\d)"
+)
 
 
 def detect_decimal(texts: Iterable[str]) -> str | None:
@@ -22,7 +42,7 @@ def detect_decimal(texts: Iterable[str]) -> str | None:
     for text in texts:
         for token in re.findall(r"\d[\d.,']*[.,]\d+", text):
             marks = re.findall(r"[.,]", token)
-            last = token[max(token.rfind("."), token.rfind(",")):]
+            last = token[max(token.rfind("."), token.rfind(",")) :]
             if len(set(marks)) == 2:
                 votes[last[0]] += 3
             elif len(last) == 3 and len(marks) == 1:
@@ -48,7 +68,9 @@ def parse_amount(text: str, decimal: str | None = None) -> Decimal | None:
     if len(set(marks)) == 2:
         mark = marks[-1]
         groups = re.split(r"[.,]", body[: body.rindex(mark)])
-        if marks.count(mark) > 1 or not (all(len(g) == 3 for g in groups[1:]) and len(groups[0]) <= 3 or _indian(groups)):
+        if marks.count(mark) > 1 or not (
+            all(len(g) == 3 for g in groups[1:]) and len(groups[0]) <= 3 or _indian(groups)
+        ):
             return None
         body = body.replace("," if mark == "." else ".", "").replace(mark, ".")
     elif marks:
@@ -74,13 +96,18 @@ def _indian(groups: list[str]) -> bool:
 def find_currency(text: str) -> tuple[str, str, float] | None:
     """(code, matched text, confidence). A bare "$" names no country, so it scores low."""
     # A code counts only beside a number, in brackets or after "currency": receipts shout "TRY OUR ...".
-    near = re.finditer(r"(?:(?i:currency|amounts? in|all prices in)\W{0,3}|\d\s?|\()([A-Z]{3})\b|\b([A-Z]{3})(?=\s{0,3}-?\d)", text)
+    near = re.finditer(
+        r"(?:(?i:currency|amounts? in|all prices in)\W{0,3}|\d\s?|\()([A-Z]{3})\b|\b([A-Z]{3})(?=\s{0,3}-?\d)", text
+    )
     codes = [c for m in near if (c := m[1] or m[2]) in CURRENCY_CODES]
     if codes:
         code = max(set(codes), key=codes.count)
         return code, code, 0.95
-    signs = [s for s in CURRENCY_SIGNS if re.search(
-        rf"{re.escape(s)}\.?\s?-?\d" if s.isalpha() and s != "zł" else re.escape(s), text)]
+    signs = [
+        s
+        for s in CURRENCY_SIGNS
+        if re.search(rf"{re.escape(s)}\.?\s?-?\d" if s.isalpha() and s != "zł" else re.escape(s), text)
+    ]
     if not signs:
         return None
     sign = max(signs, key=text.count)

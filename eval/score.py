@@ -1,4 +1,5 @@
 """Field scoring. Strict on purpose: a value is right or it is not."""
+
 import re
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -30,13 +31,14 @@ def same_name_with_address(got: str | None, want: str) -> bool:
     got, want = squeeze(got), squeeze(want)
     if not want.lower().startswith(got.lower()):
         return norm(got) == norm(want)
-    rest = want[len(got):]
+    rest = want[len(got) :]
     return not rest or bool(_ADDRESS_START.match(rest))
 
 
 @dataclass
 class Tally:
     """correct / wrong / missed count labelled fields; invented counts values where the label says there is none."""
+
     correct: int = 0
     wrong: int = 0
     missed: int = 0
@@ -74,8 +76,13 @@ def match_items(got: list, want: list[dict]) -> dict:
     left = list(got)
     out = {"want": len(want), "got": len(got), "amount": 0, "quantity": 0, "quantity_n": 0, "description": 0.0}
     from difflib import SequenceMatcher
+
     for w in want:
-        same_amount = [g for g in left if g.amount is not None and w["amount"] is not None and abs(g.amount - w["amount"]) <= Decimal("0.01")]
+        same_amount = [
+            g
+            for g in left
+            if g.amount is not None and w["amount"] is not None and abs(g.amount - w["amount"]) <= Decimal("0.01")
+        ]
         if not same_amount:
             continue
         likeness = lambda g: SequenceMatcher(None, norm(g.description or ""), norm(w["description"])).ratio()  # noqa: B023, E731

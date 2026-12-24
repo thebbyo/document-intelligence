@@ -1,8 +1,8 @@
 """The queue and the document lifecycle, including the ways a worker can fail."""
+
 import threading
 from datetime import timedelta
 
-import pytest
 import samples as S
 from app import jobs, pipeline, worker
 from app.db import migrate, tx
@@ -11,8 +11,10 @@ from app.extract import llm
 
 
 def new_document(conn, name="a.pdf"):
-    return conn.execute("INSERT INTO documents (sha256, filename, kind, size_bytes) VALUES (md5(%s) || md5(%s), %s, 'pdf', 1) RETURNING id",
-                        (name, name, name)).fetchone()["id"]
+    return conn.execute(
+        "INSERT INTO documents (sha256, filename, kind, size_bytes) VALUES (md5(%s) || md5(%s), %s, 'pdf', 1) RETURNING id",
+        (name, name, name),
+    ).fetchone()["id"]
 
 
 def job_rows(**where):
@@ -178,7 +180,12 @@ def test_a_correction_made_while_the_ai_was_thinking_wins(send, records, client,
     def slow(pages, x):
         with tx() as conn:
             row = conn.execute("SELECT id, version FROM records").fetchone()
-        assert client.patch(f"/api/records/{row['id']}", json={"version": row["version"], "supplier_name": "Fixed by hand"}).status_code == 200
+        assert (
+            client.patch(
+                f"/api/records/{row['id']}", json={"version": row["version"], "supplier_name": "Fixed by hand"}
+            ).status_code
+            == 200
+        )
         x.values["supplier_name"] = "From the AI"
         return x
 

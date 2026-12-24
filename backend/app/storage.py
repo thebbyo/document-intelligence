@@ -1,4 +1,5 @@
 """Content-addressed file store. Names come from the hash, never from the user."""
+
 import hashlib
 import os
 import tempfile

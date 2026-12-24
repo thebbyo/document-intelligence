@@ -1,4 +1,5 @@
 """The steps a document goes through. Each step is one job and safe to run twice."""
+
 import logging
 import time
 
@@ -21,6 +22,7 @@ EMBED_BATCH = 200
 
 # --- 1. prepare: open the file, count pages, fan out ------------------------
 
+
 def prepare(job: dict) -> None:
     doc = _document(job)
     path = storage.path_for(doc["sha256"])
@@ -37,7 +39,9 @@ def prepare(job: dict) -> None:
             if p.error:
                 log_event(conn, doc["id"], "sheet_warning", f"{p.label}: {p.error}")
         jobs.enqueue(conn, doc["id"], "extract")
-        conn.execute("UPDATE documents SET stage = 'extracting', pages_done = %s WHERE id = %s", (len(pages), doc["id"]))
+        conn.execute(
+            "UPDATE documents SET stage = 'extracting', pages_done = %s WHERE id = %s", (len(pages), doc["id"])
+        )
         _complete(conn, job)
 
 
@@ -57,8 +61,11 @@ def _fan_out(job: dict, doc: dict, path) -> None:
 
 def _begin(conn: Connection, job: dict, page_count: int) -> None:
     conn.execute("DELETE FROM pages WHERE document_id = %s", (job["document_id"],))
-    conn.execute("UPDATE documents SET status = 'processing', stage = 'reading', page_count = %s, pages_done = 0, pages_failed = 0, "
-                 "started_at = coalesce(started_at, now()), error = NULL WHERE id = %s", (page_count, job["document_id"]))
+    conn.execute(
+        "UPDATE documents SET status = 'processing', stage = 'reading', page_count = %s, pages_done = 0, pages_failed = 0, "
+        "started_at = coalesce(started_at, now()), error = NULL WHERE id = %s",
+        (page_count, job["document_id"]),
+    )
     log_event(conn, job["document_id"], "started", f"Reading {page_count} page{'s' if page_count != 1 else ''}")
 
 
@@ -73,11 +80,24 @@ def _sheet_pages(path, kind: str) -> list[Page]:
     for n, s in enumerate(sheet.read_sheets(path, kind), 1):
         width = max(len(r) for r in s.rows)
         rows = [r + [""] * (width - len(r)) for r in s.rows]
-        pages.append(Page(n, "sheet", width, len(rows), [], register.to_text(rows), s.name, 1.0, error="; ".join(s.warnings) or None))
+        pages.append(
+            Page(
+                n,
+                "sheet",
+                width,
+                len(rows),
+                [],
+                register.to_text(rows),
+                s.name,
+                1.0,
+                error="; ".join(s.warnings) or None,
+            )
+        )
     return pages
 
 
 # --- 2. pages: text or OCR for a few pages ----------------------------------
+
 
 def read_pages(job: dict) -> None:
     doc = _document(job)
@@ -137,16 +157,35 @@ def _save_pages(conn: Connection, document_id, pages: list[Page]) -> None:
                ON CONFLICT (document_id, page_no) DO UPDATE SET label = excluded.label, method = excluded.method, text = excluded.text,
                  words = excluded.words, width = excluded.width, height = excluded.height, confidence = excluded.confidence,
                  ms = excluded.ms, error = excluded.error""",
-            [(document_id, p.no, p.label, p.method, p.text, Jsonb([w.dump() for w in p.words]), p.width, p.height, p.confidence, p.ms, p.error)
-             for p in pages])
+            [
+                (
+                    document_id,
+                    p.no,
+                    p.label,
+                    p.method,
+                    p.text,
+                    Jsonb([w.dump() for w in p.words]),
+                    p.width,
+                    p.height,
+                    p.confidence,
+                    p.ms,
+                    p.error,
+                )
+                for p in pages
+            ],
+        )
 
 
 def _pages_progress(conn: Connection, document_id) -> None:
     """Counts saved pages under a row lock, so exactly one chunk sees itself as the last."""
     doc = conn.execute("SELECT * FROM documents WHERE id = %s FOR UPDATE", (document_id,)).fetchone()
-    seen = conn.execute("SELECT count(*) AS n, count(*) FILTER (WHERE method = 'failed') AS bad FROM pages WHERE document_id = %s",
-                        (document_id,)).fetchone()
-    conn.execute("UPDATE documents SET pages_done = %s, pages_failed = %s WHERE id = %s", (seen["n"], seen["bad"], document_id))
+    seen = conn.execute(
+        "SELECT count(*) AS n, count(*) FILTER (WHERE method = 'failed') AS bad FROM pages WHERE document_id = %s",
+        (document_id,),
+    ).fetchone()
+    conn.execute(
+        "UPDATE documents SET pages_done = %s, pages_failed = %s WHERE id = %s", (seen["n"], seen["bad"], document_id)
+    )
     if seen["n"] < doc["page_count"] or doc["stage"] != "reading":
         return
     if seen["bad"] == doc["page_count"]:
@@ -158,11 +197,16 @@ def _pages_progress(conn: Connection, document_id) -> None:
 
 # --- 3. extract: pages to records -------------------------------------------
 
+
 def extract(job: dict) -> None:
     doc = _document(job)
     with tx() as conn:
-        pages = [_page(r) for r in conn.execute(
-            "SELECT * FROM pages WHERE document_id = %s AND method <> 'failed' ORDER BY page_no", (doc["id"],))]
+        pages = [
+            _page(r)
+            for r in conn.execute(
+                "SELECT * FROM pages WHERE document_id = %s AND method <> 'failed' ORDER BY page_no", (doc["id"],)
+            )
+        ]
     found = extract_document(doc["kind"], pages)
     with tx() as conn:
         ids = insert_records(conn, doc["id"], found)
@@ -203,24 +247,42 @@ def _for_ai(conn: Connection, ids: list) -> list:
     if settings().ai_provider == "none":
         return []
     unsure = "" if settings().ai_mode == "always" else "AND status = 'needs_review'"
-    return [r["id"] for r in conn.execute(
-        f"SELECT id FROM records WHERE id = ANY(%s) AND origin = 'document' {unsure} ORDER BY seq", (ids,))]  # noqa: S608
+    return [
+        r["id"]
+        for r in conn.execute(
+            f"SELECT id FROM records WHERE id = ANY(%s) AND origin = 'document' {unsure} ORDER BY seq", (ids,)
+        )
+    ]  # noqa: S608
 
 
 def _page(r: dict) -> Page:
-    return Page(r["page_no"], r["method"], r["width"], r["height"], [Word(*w) for w in r["words"]], r["text"], r["label"], r["confidence"])
+    return Page(
+        r["page_no"],
+        r["method"],
+        r["width"],
+        r["height"],
+        [Word(*w) for w in r["words"]],
+        r["text"],
+        r["label"],
+        r["confidence"],
+    )
 
 
 # --- 4. embed and ai: improve records that are already visible ----------------
 
+
 def embed_records(job: dict) -> None:
     with tx() as conn:
-        rows = conn.execute("SELECT id, version, search_text FROM records WHERE document_id = %s AND seq BETWEEN %s AND %s",
-                            (job["document_id"], job["payload"]["from"], job["payload"]["to"])).fetchall()
+        rows = conn.execute(
+            "SELECT id, version, search_text FROM records WHERE document_id = %s AND seq BETWEEN %s AND %s",
+            (job["document_id"], job["payload"]["from"], job["payload"]["to"]),
+        ).fetchall()
     vectors = embed.embed([r["search_text"] for r in rows])
     with tx() as conn, conn.cursor() as cur:
-        cur.executemany("UPDATE records SET embedding = %s WHERE id = %s AND version = %s",
-                        [(v, r["id"], r["version"]) for r, v in zip(rows, vectors)])
+        cur.executemany(
+            "UPDATE records SET embedding = %s WHERE id = %s AND version = %s",
+            [(v, r["id"], r["version"]) for r, v in zip(rows, vectors)],
+        )
         _complete(conn, job)
 
 
@@ -232,9 +294,13 @@ def ask_ai(job: dict) -> None:
             _complete(conn, job)
             return
         row, before = loaded
-        pages = [_page(r) for r in conn.execute(
-            "SELECT * FROM pages WHERE document_id = %s AND page_no BETWEEN %s AND %s AND method <> 'failed' ORDER BY page_no",
-            (row["document_id"], row["page_from"], row["page_to"]))]
+        pages = [
+            _page(r)
+            for r in conn.execute(
+                "SELECT * FROM pages WHERE document_id = %s AND page_no BETWEEN %s AND %s AND method <> 'failed' ORDER BY page_no",
+                (row["document_id"], row["page_from"], row["page_to"]),
+            )
+        ]
     for p in pages:
         if p.method == "sheet":
             p.words = register.as_form(p, register.to_rows(p.text)).words
@@ -245,8 +311,14 @@ def ask_ai(job: dict) -> None:
         # Someone may have corrected the record while the model was thinking. People win.
         if current and current["version"] == row["version"] and current["status"] != "approved":
             update_record(conn, record_id, after)
-            log_event(conn, row["document_id"], "ai_checked", f"AI checked record {row['seq']}", record_id=record_id,
-                      data={"model": settings().ai_model, "rejected": after.rejected})
+            log_event(
+                conn,
+                row["document_id"],
+                "ai_checked",
+                f"AI checked record {row['seq']}",
+                record_id=record_id,
+                data={"model": settings().ai_model, "rejected": after.rejected},
+            )
             jobs.enqueue(conn, row["document_id"], "embed", {"from": row["seq"], "to": row["seq"]})
         _complete(conn, job)
 
@@ -269,7 +341,11 @@ def run(job: dict) -> None:
         permanent = isinstance(e, PermanentError)
         if not permanent:
             log.exception("job %s (%s) failed on attempt %s", job["id"], job["kind"], job["attempts"])
-        message = str(e) if permanent or isinstance(e, llm.ModelUnavailable) else f"Unexpected {type(e).__name__} while processing."
+        message = (
+            str(e)
+            if permanent or isinstance(e, llm.ModelUnavailable)
+            else f"Unexpected {type(e).__name__} while processing."
+        )
         with tx() as conn:
             failed(conn, job, message, permanent)
 
@@ -296,12 +372,20 @@ def _pages_gave_up(conn: Connection, job: dict, message: str) -> None:
 
 
 def _ai_gave_up(conn: Connection, job: dict, message: str) -> None:
-    log_event(conn, job["document_id"], "ai_unavailable", f"The AI check was skipped, rule results kept: {message}",
-              record_id=job["payload"]["record_id"])
+    log_event(
+        conn,
+        job["document_id"],
+        "ai_unavailable",
+        f"The AI check was skipped, rule results kept: {message}",
+        record_id=job["payload"]["record_id"],
+    )
 
 
 def _fail_document(conn: Connection, document_id, message: str) -> None:
-    conn.execute("UPDATE documents SET status = 'failed', stage = 'failed', error = %s, finished_at = now() WHERE id = %s", (message, document_id))
+    conn.execute(
+        "UPDATE documents SET status = 'failed', stage = 'failed', error = %s, finished_at = now() WHERE id = %s",
+        (message, document_id),
+    )
     log_event(conn, document_id, "failed", message)
 
 
@@ -309,7 +393,9 @@ _GAVE_UP = {
     "prepare": lambda conn, job, message: _fail_document(conn, job["document_id"], message),
     "extract": lambda conn, job, message: _fail_document(conn, job["document_id"], message),
     "pages": _pages_gave_up,
-    "embed": lambda conn, job, message: log_event(conn, job["document_id"], "index_failed", f"Semantic indexing failed: {message}"),
+    "embed": lambda conn, job, message: log_event(
+        conn, job["document_id"], "index_failed", f"Semantic indexing failed: {message}"
+    ),
     "ai": _ai_gave_up,
 }
 
@@ -326,8 +412,15 @@ def _settle(conn: Connection, document_id) -> None:
     if doc is None or doc["status"] != "processing" or jobs.active(conn, document_id):
         return
     status = "completed_with_errors" if doc["pages_failed"] else "completed"
-    conn.execute("UPDATE documents SET status = %s, stage = 'done', finished_at = now() WHERE id = %s", (status, document_id))
-    log_event(conn, document_id, "completed", "Processing finished" if status == "completed" else f"Finished with {doc['pages_failed']} unreadable pages")
+    conn.execute(
+        "UPDATE documents SET status = %s, stage = 'done', finished_at = now() WHERE id = %s", (status, document_id)
+    )
+    log_event(
+        conn,
+        document_id,
+        "completed",
+        "Processing finished" if status == "completed" else f"Finished with {doc['pages_failed']} unreadable pages",
+    )
 
 
 def _document(job: dict) -> dict:

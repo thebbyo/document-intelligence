@@ -38,20 +38,28 @@ class Filters:
         customer: Annotated[str | None, Query(max_length=200)] = None,
         invoice_number: Annotated[str | None, Query(max_length=100)] = None,
         currency: Annotated[str | None, Query(pattern="^[A-Za-z]{3}$")] = None,
-        date_from: date | None = None, date_to: date | None = None,
-        min_total: Decimal | None = None, max_total: Decimal | None = None,
+        date_from: date | None = None,
+        date_to: date | None = None,
+        min_total: Decimal | None = None,
+        max_total: Decimal | None = None,
     ):
         self.args = {k: v for k, v in locals().items() if k not in ("self",) and v is not None}
         if "currency" in self.args:
             self.args["currency"] = currency.upper()
 
     _SQL = {
-        "document_id": "r.document_id = %(document_id)s", "status": "r.status = %(status)s", "kind": "r.kind = %(kind)s",
+        "document_id": "r.document_id = %(document_id)s",
+        "status": "r.status = %(status)s",
+        "kind": "r.kind = %(kind)s",
         "issue": "EXISTS (SELECT 1 FROM issues i WHERE i.record_id = r.id AND i.code = %(issue)s)",
-        "supplier": "r.supplier_name ILIKE '%%' || %(supplier)s || '%%'", "customer": "r.customer_name ILIKE '%%' || %(customer)s || '%%'",
-        "invoice_number": "r.invoice_number ILIKE '%%' || %(invoice_number)s || '%%'", "currency": "r.currency = %(currency)s",
-        "date_from": "r.invoice_date >= %(date_from)s", "date_to": "r.invoice_date <= %(date_to)s",
-        "min_total": "r.total >= %(min_total)s", "max_total": "r.total <= %(max_total)s",
+        "supplier": "r.supplier_name ILIKE '%%' || %(supplier)s || '%%'",
+        "customer": "r.customer_name ILIKE '%%' || %(customer)s || '%%'",
+        "invoice_number": "r.invoice_number ILIKE '%%' || %(invoice_number)s || '%%'",
+        "currency": "r.currency = %(currency)s",
+        "date_from": "r.invoice_date >= %(date_from)s",
+        "date_to": "r.invoice_date <= %(date_to)s",
+        "min_total": "r.total >= %(min_total)s",
+        "max_total": "r.total <= %(max_total)s",
     }
 
     @property
@@ -60,13 +68,20 @@ class Filters:
 
 
 @router.get("/records")
-def list_records(who: Actor, f: Annotated[Filters, Depends()], limit: Annotated[int, Query(ge=1, le=500)] = 50,
-                 offset: Annotated[int, Query(ge=0)] = 0) -> dict:
+def list_records(
+    who: Actor,
+    f: Annotated[Filters, Depends()],
+    limit: Annotated[int, Query(ge=1, le=500)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> dict:
     args = {**f.args, "limit": limit, "offset": offset}
     order = "r.seq" if "document_id" in f.args else "r.ord DESC"
     with tx() as conn:
-        rows = conn.execute(f"SELECT {SUMMARY} FROM records r JOIN documents d ON d.id = r.document_id WHERE {f.where} "  # noqa: S608
-                            f"ORDER BY {order} LIMIT %(limit)s OFFSET %(offset)s", args).fetchall()
+        rows = conn.execute(
+            f"SELECT {SUMMARY} FROM records r JOIN documents d ON d.id = r.document_id WHERE {f.where} "  # noqa: S608
+            f"ORDER BY {order} LIMIT %(limit)s OFFSET %(offset)s",
+            args,
+        ).fetchall()
         total = conn.execute(f"SELECT count(*) AS n FROM records r WHERE {f.where}", args).fetchone()["n"]  # noqa: S608
     return {"records": rows, "total": total}
 
@@ -92,11 +107,23 @@ FROM fused f JOIN records r ON r.id = f.id JOIN documents d ON d.id = r.document
 
 
 @router.get("/search")
-def search(who: Actor, f: Annotated[Filters, Depends()], q: Annotated[str, Query(min_length=1, max_length=300)],
-           mode: Literal["hybrid", "keyword", "semantic"] = "hybrid", limit: Annotated[int, Query(ge=1, le=100)] = 25) -> dict:
+def search(
+    who: Actor,
+    f: Annotated[Filters, Depends()],
+    q: Annotated[str, Query(min_length=1, max_length=300)],
+    mode: Literal["hybrid", "keyword", "semantic"] = "hybrid",
+    limit: Annotated[int, Query(ge=1, le=100)] = 25,
+) -> dict:
     like = q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-    args = {**f.args, "q": q, "like": like, "limit": limit, "words": mode != "semantic", "meaning": mode != "keyword",
-            "vector": embed_query(q) if mode != "keyword" else None}
+    args = {
+        **f.args,
+        "q": q,
+        "like": like,
+        "limit": limit,
+        "words": mode != "semantic",
+        "meaning": mode != "keyword",
+        "vector": embed_query(q) if mode != "keyword" else None,
+    }
     with tx() as conn:
         conn.execute("SET LOCAL hnsw.ef_search = 100")
         rows = conn.execute(_SEARCH.format(where=f.where, summary=SUMMARY), args).fetchall()
@@ -107,8 +134,10 @@ def search(who: Actor, f: Annotated[Filters, Depends()], q: Annotated[str, Query
 def export(who: Actor, f: Annotated[Filters, Depends()]):
     names = ["filename", "page_from", "kind", *FIELDS, "status", "errors", "warnings"]
     with tx() as conn:
-        rows = conn.execute(f"SELECT {SUMMARY} FROM records r JOIN documents d ON d.id = r.document_id WHERE {f.where} ORDER BY r.ord LIMIT 100000",  # noqa: S608
-                            f.args).fetchall()
+        rows = conn.execute(
+            f"SELECT {SUMMARY} FROM records r JOIN documents d ON d.id = r.document_id WHERE {f.where} ORDER BY r.ord LIMIT 100000",  # noqa: S608
+            f.args,
+        ).fetchall()
     return csv_response("records.csv", names, ([r[n] for n in names] for r in rows))
 
 
@@ -117,8 +146,11 @@ def csv_response(filename: str, header: list[str], rows) -> StreamingResponse:
     writer = csv.writer(out)
     writer.writerow(header)
     writer.writerows([_cell(v) for v in row] for row in rows)
-    return StreamingResponse(iter(["\ufeff" + out.getvalue()]), media_type="text/csv; charset=utf-8",
-                             headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+    return StreamingResponse(
+        iter(["\ufeff" + out.getvalue()]),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 def _cell(value):
@@ -135,19 +167,31 @@ def get_record(who: Actor, record_id: UUID) -> dict:
 
 
 def _detail(conn, record_id) -> dict:
-    row = conn.execute(f"SELECT {SUMMARY}, r.evidence, r.created_at, r.updated_at FROM records r JOIN documents d ON d.id = r.document_id "  # noqa: S608
-                       "WHERE r.id = %s", (record_id,)).fetchone()
+    row = conn.execute(
+        f"SELECT {SUMMARY}, r.evidence, r.created_at, r.updated_at FROM records r JOIN documents d ON d.id = r.document_id "  # noqa: S608
+        "WHERE r.id = %s",
+        (record_id,),
+    ).fetchone()
     if row is None:
         raise HTTPException(404, "Record not found.")
     row["evidence"].pop("_", None)
-    row["line_items"] = conn.execute("SELECT line_no, description, quantity, unit_price, amount FROM line_items WHERE record_id = %s ORDER BY line_no",
-                                     (record_id,)).fetchall()
-    row["issues"] = conn.execute("SELECT code, severity, field, message, suggestion, related_record_id FROM issues WHERE record_id = %s "
-                                 "ORDER BY array_position(ARRAY['error','warning','info'], severity), id", (record_id,)).fetchall()
-    row["history"] = conn.execute("SELECT type, actor, message, data, created_at FROM events WHERE record_id = %s ORDER BY id DESC LIMIT 100",
-                                  (record_id,)).fetchall()
+    row["line_items"] = conn.execute(
+        "SELECT line_no, description, quantity, unit_price, amount FROM line_items WHERE record_id = %s ORDER BY line_no",
+        (record_id,),
+    ).fetchall()
+    row["issues"] = conn.execute(
+        "SELECT code, severity, field, message, suggestion, related_record_id FROM issues WHERE record_id = %s "
+        "ORDER BY array_position(ARRAY['error','warning','info'], severity), id",
+        (record_id,),
+    ).fetchall()
+    row["history"] = conn.execute(
+        "SELECT type, actor, message, data, created_at FROM events WHERE record_id = %s ORDER BY id DESC LIMIT 100",
+        (record_id,),
+    ).fetchall()
     for name, side in (("next_id", "> %s ORDER BY seq"), ("previous_id", "< %s ORDER BY seq DESC")):
-        other = conn.execute(f"SELECT id FROM records WHERE document_id = %s AND seq {side} LIMIT 1", (row["document_id"], row["seq"])).fetchone()  # noqa: S608
+        other = conn.execute(
+            f"SELECT id FROM records WHERE document_id = %s AND seq {side} LIMIT 1", (row["document_id"], row["seq"])
+        ).fetchone()  # noqa: S608
         row[name] = other["id"] if other else None
     return row
 
@@ -179,7 +223,17 @@ def correct(who: Actor, record_id: UUID, body: RecordPatch) -> dict:
             x.drop(name)
             x.unreadable.pop(name, None)
             # The original reading stays in the audit trail; the page location stays useful.
-            x.put(name, new, Evidence(1.0, before.text if before else "", before.page if before else None, before.box if before else None, "manual"))
+            x.put(
+                name,
+                new,
+                Evidence(
+                    1.0,
+                    before.text if before else "",
+                    before.page if before else None,
+                    before.box if before else None,
+                    "manual",
+                ),
+            )
         if sent.get("kind") and sent["kind"] != x.kind:
             changes["kind"] = {"from": x.kind, "to": sent["kind"]}
             x.kind = sent["kind"]
@@ -192,8 +246,15 @@ def correct(who: Actor, record_id: UUID, body: RecordPatch) -> dict:
             update_record(conn, record_id, x)
             # The search index follows the correction in the background; keyword search is already current.
             jobs.enqueue(conn, row["document_id"], "embed", {"from": row["seq"], "to": row["seq"]})
-            log_event(conn, row["document_id"], "corrected", f"Corrected {', '.join(n.replace('_', ' ') for n in changes)}",
-                      record_id=record_id, actor=who, data=changes)
+            log_event(
+                conn,
+                row["document_id"],
+                "corrected",
+                f"Corrected {', '.join(n.replace('_', ' ') for n in changes)}",
+                record_id=record_id,
+                actor=who,
+                data=changes,
+            )
         return _detail(conn, record_id)
 
 
@@ -201,8 +262,13 @@ def correct(who: Actor, record_id: UUID, body: RecordPatch) -> dict:
 def approve(who: Actor, record_id: UUID, body: ApproveIn) -> dict:
     with tx() as conn:
         row, _ = _open_for_edit(conn, record_id, body.version)
-        remaining = conn.execute("SELECT count(*) AS n FROM issues WHERE record_id = %s AND severity <> 'info'", (record_id,)).fetchone()["n"]
-        conn.execute("UPDATE records SET status = 'approved', version = version + 1, updated_at = now() WHERE id = %s", (record_id,))
+        remaining = conn.execute(
+            "SELECT count(*) AS n FROM issues WHERE record_id = %s AND severity <> 'info'", (record_id,)
+        ).fetchone()["n"]
+        conn.execute(
+            "UPDATE records SET status = 'approved', version = version + 1, updated_at = now() WHERE id = %s",
+            (record_id,),
+        )
         note = f" with {remaining} open issue{'s' if remaining != 1 else ''}" if remaining else ""
         log_event(conn, row["document_id"], "approved", f"Approved{note}", record_id=record_id, actor=who)
         return _detail(conn, record_id)

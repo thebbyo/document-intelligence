@@ -1,4 +1,5 @@
 """Layout rules: milliseconds per invoice, free, and every value keeps its place on the page."""
+
 import re
 from dataclasses import dataclass
 from decimal import Decimal
@@ -42,6 +43,7 @@ def extract(bundle: Bundle, decimal: str | None = None) -> Extraction:
 
 # --- invoice number -------------------------------------------------------
 
+
 def find_number(lines: Lines) -> tuple[str, Evidence] | None:
     best: tuple[float, str, Evidence] | None = None
 
@@ -66,7 +68,13 @@ def find_number(lines: Lines) -> tuple[str, Evidence] | None:
         for j, seg in enumerate(line):
             for m in L.NUMBER.finditer(seg.text):
                 label = m.group().lower()
-                score = 0.97 if re.search(r"invoice|inv|rechnung|fact|credit", label) else 0.85 if re.search("receipt|bill", label) else 0.7
+                score = (
+                    0.97
+                    if re.search(r"invoice|inv|rechnung|fact|credit", label)
+                    else 0.85
+                    if re.search("receipt|bill", label)
+                    else 0.7
+                )
                 if offer(score, seg, m.end()):
                     continue
                 if m.end() < len(seg.text.rstrip(" :#.")):
@@ -88,6 +96,7 @@ def _is_date(text: str) -> bool:
 
 # --- date -----------------------------------------------------------------
 
+
 def _date(out: Extraction, lines: Lines, text: str) -> None:
     order = detect_order([text])
     # A US dollar invoice is far more likely to be month first; the value is still marked ambiguous.
@@ -96,7 +105,7 @@ def _date(out: Extraction, lines: Lines, text: str) -> None:
 
     def offer(score: float, seg: Segment, start: int) -> None:
         nonlocal best
-        part = seg.text[start:start + 40]
+        part = seg.text[start : start + 40]
         hit = find_date(part, order, default)
         if not hit:
             return
@@ -111,7 +120,7 @@ def _date(out: Extraction, lines: Lines, text: str) -> None:
     for i, line in enumerate(lines):
         for j, seg in enumerate(line):
             for m in L.DATE.finditer(seg.text):
-                context = seg.text[max(0, m.start() - 14):m.end()]
+                context = seg.text[max(0, m.start() - 14) : m.end()]
                 if L.NOT_INVOICE_DATE.search(context):
                     continue
                 score = 0.97 if len(m.group().split()) > 1 or re.search("issu|rechn", m.group(), re.I) else 0.9
@@ -129,6 +138,7 @@ def _date(out: Extraction, lines: Lines, text: str) -> None:
 
 
 # --- currency -------------------------------------------------------------
+
 
 def _currency(out: Extraction, text: str) -> None:
     nearby = " ".join(e.text for k, e in out.evidence.items() if k in ("total", "subtotal", "tax"))
@@ -198,7 +208,7 @@ def _beside(lines: Lines, i: int, j: int, start: int, decimal: str | None) -> tu
     line, seg = lines[i], lines[i][j]
     hits = money_in(seg, decimal, start)
     rest = tidy(seg.text[start:])
-    for other in line[j + 1:]:
+    for other in line[j + 1 :]:
         if _label(other.text):
             break
         hits += money_in(other, decimal)
@@ -220,11 +230,15 @@ def _summary_table(lines: Lines, decimal: str | None):
     for i, line in enumerate(lines):
         cols = [c for c in headings(line)]
         roles = {c.role for c in cols}
-        if len(roles & set(role_to_field)) < 2 or roles & {"qty", "price", "description"} or re.search(r"\d", flat(line)):
+        if (
+            len(roles & set(role_to_field)) < 2
+            or roles & {"qty", "price", "description"}
+            or re.search(r"\d", flat(line))
+        ):
             continue
         # "VAT [%]" is a rate; the money column is the last tax heading.
-        cols = [c for n, c in enumerate(cols) if c.role != "tax" or not any(d.role == "tax" for d in cols[n + 1:])]
-        rows = [(r, number_words(r, decimal)) for r in lines[i + 1:i + 9]]
+        cols = [c for n, c in enumerate(cols) if c.role != "tax" or not any(d.role == "tax" for d in cols[n + 1 :])]
+        rows = [(r, number_words(r, decimal)) for r in lines[i + 1 : i + 9]]
         rows = [(r, hits) for r, hits in rows if len(hits) >= 2]
         if not rows:
             continue
@@ -254,14 +268,22 @@ def _add_tax_sum(taxes: list[Candidate]) -> None:
     total = sum(c.value for c in taxes)
     first = taxes[0].evidence
     text = " + ".join(c.evidence.text for c in taxes)
-    taxes.append(Candidate(total, 0.7, Evidence(first.confidence, text, first.page, first.box, note="Sum of the tax lines")))
+    taxes.append(
+        Candidate(total, 0.7, Evidence(first.confidence, text, first.page, first.box, note="Sum of the tax lines"))
+    )
 
 
 def _choose(out: Extraction, found: dict[str, list[Candidate]]) -> None:
     """Picks the combination that adds up; with none, the best label wins on its own."""
     top = {k: sorted(v, key=lambda c: -c.score)[:5] for k, v in found.items()}
     best, best_score = None, -1.0
-    options = [top["subtotal"] or [None], (top["tax"] or []) + [None], (top["discount"][:2]) + [None], (top["shipping"][:2]) + [None], top["total"] or [None]]
+    options = [
+        top["subtotal"] or [None],
+        (top["tax"] or []) + [None],
+        (top["discount"][:2]) + [None],
+        (top["shipping"][:2]) + [None],
+        top["total"] or [None],
+    ]
     for combo in product(*options):
         sub, tax, disc, ship, total = combo
         score = sum(c.score for c in combo if c)
@@ -289,7 +311,9 @@ def _v(c: Candidate | None) -> Decimal:
 
 # --- parties --------------------------------------------------------------
 
-_WEAK_PARTY = re.compile(r"^(?:from|to|attn|m/s|customer|client|buyer|merchant|provider|recipient|vendor|supplier|seller|issuer)$", re.I)
+_WEAK_PARTY = re.compile(
+    r"^(?:from|to|attn|m/s|customer|client|buyer|merchant|provider|recipient|vendor|supplier|seller|issuer)$", re.I
+)
 
 
 def _parties(out: Extraction, lines: Lines) -> None:
@@ -313,7 +337,7 @@ def _party(lines: Lines, label: re.Pattern) -> tuple[str, Evidence] | None:
             m = label.match(seg.text)
             if not m:
                 continue
-            word, rest = m.group().strip(" .:"), seg.text[m.end():]
+            word, rest = m.group().strip(" .:"), seg.text[m.end() :]
             if _WEAK_PARTY.match(word) and rest and ":" not in m.group():
                 continue
             if rest and not m.group().endswith((" ", ":")):
@@ -355,8 +379,13 @@ def _plausible_name(name: str) -> bool:
     return not (L.NOISE_NAME.match(name) or _any_label(name) or _label(name))
 
 
-_ADDRESS = re.compile(r"^\d+[\s,]|\b(?:street|st\.|road|rd\.?|avenue|ave|suite|floor|jalan|jl\.?|blvd|zip|p\.?o\.?\s*box)\b", re.I)
-_COMPANY = re.compile(r"\b(?:inc|llc|ltd|limited|gmbh|corp|plc|llp|pvt|sdn|bhd|company|co|group|and sons|trading|services|solutions|store|mart|restaurant|cafe|coffee|bakery)\b\.?", re.I)
+_ADDRESS = re.compile(
+    r"^\d+[\s,]|\b(?:street|st\.|road|rd\.?|avenue|ave|suite|floor|jalan|jl\.?|blvd|zip|p\.?o\.?\s*box)\b", re.I
+)
+_COMPANY = re.compile(
+    r"\b(?:inc|llc|ltd|limited|gmbh|corp|plc|llp|pvt|sdn|bhd|company|co|group|and sons|trading|services|solutions|store|mart|restaurant|cafe|coffee|bakery)\b\.?",
+    re.I,
+)
 
 
 def _letterhead(lines: Lines, customer) -> tuple[str, Evidence] | None:
@@ -379,12 +408,21 @@ def _letterhead(lines: Lines, customer) -> tuple[str, Evidence] | None:
             if score > best_score:
                 best_score = score
                 conf = conf_of(seg.words)
-                best = name, Evidence((0.75 if _COMPANY.search(name) else 0.65) * (0.4 + 0.6 * conf), name, seg.page,
-                                      box_of(seg.words), note="Read from the letterhead, not a label")
+                best = (
+                    name,
+                    Evidence(
+                        (0.75 if _COMPANY.search(name) else 0.65) * (0.4 + 0.6 * conf),
+                        name,
+                        seg.page,
+                        box_of(seg.words),
+                        note="Read from the letterhead, not a label",
+                    ),
+                )
     return best
 
 
 # --- kind -----------------------------------------------------------------
+
 
 def _kind(out: Extraction, text: str) -> str:
     head = text[:1500]

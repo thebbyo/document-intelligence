@@ -1,4 +1,5 @@
 """Makes labelled business documents in every supported format, repeatably from a seed."""
+
 import io
 import random
 from dataclasses import dataclass, field
@@ -12,13 +13,45 @@ from PIL import Image, ImageFilter
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen.canvas import Canvas
 
-SUPPLIERS = ["Northwind Traders Ltd", "Blue Harbor Logistics LLC", "Kestrel Office Supplies", "Helvetia Precision AG", "Greenfield Produce Co",
-             "Atlas Print & Packaging", "Orion Data Services Inc", "Maple Ridge Catering", "Sterling Electrical Wholesale", "Vantage Medical Supply"]
-CUSTOMERS = ["Harrow & Finch Holdings", "Lakeside Community Clinic", "Pembroke Engineering", "Summit Outdoor Retail", "Cedar Grove School District",
-             "Brightwater Hotels Group", "Ironbridge Construction", "Juniper Research Institute"]
-GOODS = ["A4 copier paper 80gsm, box", "Wireless keyboard, black", "Quarterly maintenance visit", "Cardboard cartons 40x30x20", "Safety gloves, nitrile L",
-         "LED panel 600x600 40W", "Cloud backup licence, annual", "Fresh fruit delivery", "Stainless steel hex bolts M8", "Courier service, next day",
-         "Printer toner cartridge", "Conference room hire, half day", "Copper cable 2.5mm, 100m", "Hand sanitiser 5L", "Ergonomic desk chair"]
+SUPPLIERS = [
+    "Northwind Traders Ltd",
+    "Blue Harbor Logistics LLC",
+    "Kestrel Office Supplies",
+    "Helvetia Precision AG",
+    "Greenfield Produce Co",
+    "Atlas Print & Packaging",
+    "Orion Data Services Inc",
+    "Maple Ridge Catering",
+    "Sterling Electrical Wholesale",
+    "Vantage Medical Supply",
+]
+CUSTOMERS = [
+    "Harrow & Finch Holdings",
+    "Lakeside Community Clinic",
+    "Pembroke Engineering",
+    "Summit Outdoor Retail",
+    "Cedar Grove School District",
+    "Brightwater Hotels Group",
+    "Ironbridge Construction",
+    "Juniper Research Institute",
+]
+GOODS = [
+    "A4 copier paper 80gsm, box",
+    "Wireless keyboard, black",
+    "Quarterly maintenance visit",
+    "Cardboard cartons 40x30x20",
+    "Safety gloves, nitrile L",
+    "LED panel 600x600 40W",
+    "Cloud backup licence, annual",
+    "Fresh fruit delivery",
+    "Stainless steel hex bolts M8",
+    "Courier service, next day",
+    "Printer toner cartridge",
+    "Conference room hire, half day",
+    "Copper cable 2.5mm, 100m",
+    "Hand sanitiser 5L",
+    "Ergonomic desk chair",
+]
 STREETS = ["14 Quay Street", "820 Market Avenue", "7 Station Road", "255 Foundry Lane", "39 Elm Court"]
 CITIES = ["Bristol BS1 4DJ", "Portland, OR 97204", "Leeds LS1 5QS", "Austin, TX 78701", "Dublin D02 X285"]
 
@@ -45,7 +78,11 @@ def make(seed: int, style: int | None = None, lines: int | None = None) -> Truth
     r = random.Random(seed)
     style = r.randrange(4) if style is None else style
     items = []
-    for name in r.sample(GOODS, lines or r.randint(1, 7)) if (lines or 1) <= len(GOODS) else [r.choice(GOODS) for _ in range(lines)]:
+    for name in (
+        r.sample(GOODS, lines or r.randint(1, 7))
+        if (lines or 1) <= len(GOODS)
+        else [r.choice(GOODS) for _ in range(lines)]
+    ):
         qty, price = Decimal(r.randint(1, 24)), Decimal(r.randint(150, 90_000)) / 100
         items.append({"description": name, "quantity": qty, "unit_price": price, "amount": qty * price})
     subtotal = sum(i["amount"] for i in items)
@@ -55,9 +92,28 @@ def make(seed: int, style: int | None = None, lines: int | None = None) -> Truth
     tax = ((subtotal - (discount or 0)) * rate / 100).quantize(Decimal("0.01"))
     total = subtotal - (discount or 0) + tax + (shipping or 0)
     currency = [r.choice(["GBP", "USD"]), "EUR", r.choice(["USD", "GBP"]), "USD"][style]
-    number = [f"INV-{2024 + seed % 3}-{seed % 10000:04d}", f"RE{100000 + seed}", f"{seed % 900 + 100}-{r.randint(1000, 9999)}", f"NW{r.randint(10, 99)}/{seed:05d}"][style]
-    return Truth(number, date(2025, 1, 1) + timedelta(days=r.randint(0, 600)), r.choice(SUPPLIERS), r.choice(CUSTOMERS), currency, items,
-                 subtotal, tax, total, discount, shipping, rate, style, {"address": [r.choice(STREETS), r.choice(CITIES)], "address2": [r.choice(STREETS), r.choice(CITIES)]})
+    number = [
+        f"INV-{2024 + seed % 3}-{seed % 10000:04d}",
+        f"RE{100000 + seed}",
+        f"{seed % 900 + 100}-{r.randint(1000, 9999)}",
+        f"NW{r.randint(10, 99)}/{seed:05d}",
+    ][style]
+    return Truth(
+        number,
+        date(2025, 1, 1) + timedelta(days=r.randint(0, 600)),
+        r.choice(SUPPLIERS),
+        r.choice(CUSTOMERS),
+        currency,
+        items,
+        subtotal,
+        tax,
+        total,
+        discount,
+        shipping,
+        rate,
+        style,
+        {"address": [r.choice(STREETS), r.choice(CITIES)], "address2": [r.choice(STREETS), r.choice(CITIES)]},
+    )
 
 
 SIGN = {"GBP": "£", "USD": "$", "EUR": "€"}
@@ -73,6 +129,7 @@ def day(d: date, style: int) -> str:
 
 
 # --- PDF ------------------------------------------------------------------
+
 
 def draw(c: Canvas, t: Truth) -> None:
     """Draws one invoice, over as many pages as its lines need, and ends the last page."""
@@ -133,7 +190,9 @@ def _classic(c: Canvas, t: Truth) -> None:
     c.drawRightString(550, 790, "INVOICE")
     c.setFont("Helvetica", 10)
     due = t.invoice_date + timedelta(days=30)
-    for n, (a, b) in enumerate([("Invoice No:", t.invoice_number), ("Invoice Date:", day(t.invoice_date, 0)), ("Due Date:", day(due, 0))]):
+    for n, (a, b) in enumerate(
+        [("Invoice No:", t.invoice_number), ("Invoice Date:", day(t.invoice_date, 0)), ("Due Date:", day(due, 0))]
+    ):
         c.drawString(380, 765 - 14 * n, a)
         c.drawRightString(550, 765 - 14 * n, b)
     c.setFont("Helvetica-Bold", 10)
@@ -141,9 +200,22 @@ def _classic(c: Canvas, t: Truth) -> None:
     c.setFont("Helvetica", 10)
     for n, line in enumerate([t.customer_name, *t.extra["address2"]]):
         c.drawString(45, 696 - 13 * n, line)
-    y = _table(c, t, 630, [("Description", 45, False), ("Qty", 340, True), ("Unit Price", 430, True), ("Amount", 550, True)],
-               lambda n, i: (i["description"], f"{i['quantity']}", money(i["unit_price"], 0), money(i["amount"], 0)))
-    _totals(c, [("Subtotal", s + money(t.subtotal, 0)), (f"VAT ({t.rate}%)", s + money(t.tax, 0)), ("Total", s + money(t.total, 0))], y)
+    y = _table(
+        c,
+        t,
+        630,
+        [("Description", 45, False), ("Qty", 340, True), ("Unit Price", 430, True), ("Amount", 550, True)],
+        lambda n, i: (i["description"], f"{i['quantity']}", money(i["unit_price"], 0), money(i["amount"], 0)),
+    )
+    _totals(
+        c,
+        [
+            ("Subtotal", s + money(t.subtotal, 0)),
+            (f"VAT ({t.rate}%)", s + money(t.tax, 0)),
+            ("Total", s + money(t.total, 0)),
+        ],
+        y,
+    )
     c.showPage()
 
 
@@ -160,9 +232,35 @@ def _european(c: Canvas, t: Truth) -> None:
     c.drawString(45, 690, f"Invoice number: {t.invoice_number}")
     c.drawString(45, 676, f"Date of issue: {day(t.invoice_date, 1)}")
     c.drawString(300, 690, "VAT ID: DE811907980")
-    y = _table(c, t, 640, [("Pos", 45, False), ("Description", 75, False), ("Quantity", 330, True), ("Net price", 420, True), ("Net amount", 550, True)],
-               lambda n, i: (str(n), i["description"], money(i["quantity"], 1), money(i["unit_price"], 1), money(i["amount"], 1)))
-    _totals(c, [("Net total", f"{money(t.subtotal, 1)} EUR"), (f"VAT {t.rate}%", f"{money(t.tax, 1)} EUR"), ("Total amount due", f"{money(t.total, 1)} EUR")], y, 350)
+    y = _table(
+        c,
+        t,
+        640,
+        [
+            ("Pos", 45, False),
+            ("Description", 75, False),
+            ("Quantity", 330, True),
+            ("Net price", 420, True),
+            ("Net amount", 550, True),
+        ],
+        lambda n, i: (
+            str(n),
+            i["description"],
+            money(i["quantity"], 1),
+            money(i["unit_price"], 1),
+            money(i["amount"], 1),
+        ),
+    )
+    _totals(
+        c,
+        [
+            ("Net total", f"{money(t.subtotal, 1)} EUR"),
+            (f"VAT {t.rate}%", f"{money(t.tax, 1)} EUR"),
+            ("Total amount due", f"{money(t.total, 1)} EUR"),
+        ],
+        y,
+        350,
+    )
     c.showPage()
 
 
@@ -171,7 +269,11 @@ def _modern(c: Canvas, t: Truth) -> None:
     c.setFont("Helvetica-Bold", 18)
     c.drawString(45, 790, t.supplier_name)
     c.setFont("Helvetica", 8)
-    for x, label, value in ((45, "Invoice number", t.invoice_number), (200, "Issue date", day(t.invoice_date, 2)), (350, "Payment due", day(t.invoice_date + timedelta(days=14), 2))):
+    for x, label, value in (
+        (45, "Invoice number", t.invoice_number),
+        (200, "Issue date", day(t.invoice_date, 2)),
+        (350, "Payment due", day(t.invoice_date + timedelta(days=14), 2)),
+    ):
         c.setFont("Helvetica", 8)
         c.drawString(x, 750, label)
         c.setFont("Helvetica-Bold", 11)
@@ -180,9 +282,22 @@ def _modern(c: Canvas, t: Truth) -> None:
     c.drawString(45, 700, "Billed to")
     c.setFont("Helvetica-Bold", 11)
     c.drawString(45, 685, t.customer_name)
-    y = _table(c, t, 640, [("Item", 45, False), ("Units", 340, True), ("Rate", 430, True), ("Total", 550, True)],
-               lambda n, i: (i["description"], f"{i['quantity']}", s + money(i["unit_price"], 0), s + money(i["amount"], 0)))
-    _totals(c, [("Sub-total", s + money(t.subtotal, 0)), (f"Tax @ {t.rate}%", s + money(t.tax, 0)), (f"Amount due ({t.currency})", s + money(t.total, 0))], y)
+    y = _table(
+        c,
+        t,
+        640,
+        [("Item", 45, False), ("Units", 340, True), ("Rate", 430, True), ("Total", 550, True)],
+        lambda n, i: (i["description"], f"{i['quantity']}", s + money(i["unit_price"], 0), s + money(i["amount"], 0)),
+    )
+    _totals(
+        c,
+        [
+            ("Sub-total", s + money(t.subtotal, 0)),
+            (f"Tax @ {t.rate}%", s + money(t.tax, 0)),
+            (f"Amount due ({t.currency})", s + money(t.total, 0)),
+        ],
+        y,
+    )
     c.showPage()
 
 
@@ -203,14 +318,29 @@ def _american(c: Canvas, t: Truth) -> None:
     for n, line in enumerate([t.customer_name, *t.extra["address2"]]):
         c.drawString(45, 700 - 13 * n, line)
         c.drawString(330, 700 - 13 * n, line if n else "Receiving Dock 3")
-    y = _table(c, t, 640, [("Qty", 60, True), ("Item description", 80, False), ("Price each", 440, True), ("Line total", 550, True)],
-               lambda n, i: (f"{i['quantity']}", i["description"], money(i["unit_price"], 3), money(i["amount"], 3)))
-    _totals(c, [("Subtotal", money(t.subtotal, 3)), ("Discount (5%)", f"-{money(t.discount, 3)}"), (f"Sales tax {t.rate}%", money(t.tax, 3)),
-                ("Shipping", money(t.shipping, 3)), ("TOTAL DUE", f"USD {money(t.total, 3)}")], y)
+    y = _table(
+        c,
+        t,
+        640,
+        [("Qty", 60, True), ("Item description", 80, False), ("Price each", 440, True), ("Line total", 550, True)],
+        lambda n, i: (f"{i['quantity']}", i["description"], money(i["unit_price"], 3), money(i["amount"], 3)),
+    )
+    _totals(
+        c,
+        [
+            ("Subtotal", money(t.subtotal, 3)),
+            ("Discount (5%)", f"-{money(t.discount, 3)}"),
+            (f"Sales tax {t.rate}%", money(t.tax, 3)),
+            ("Shipping", money(t.shipping, 3)),
+            ("TOTAL DUE", f"USD {money(t.total, 3)}"),
+        ],
+        y,
+    )
     c.showPage()
 
 
 # --- pictures -------------------------------------------------------------
+
 
 def pictures(data: bytes, dpi: int = 200) -> list[Image.Image]:
     book = pdfium.PdfDocument(data)
@@ -249,11 +379,36 @@ def scanned_pdf(images: list[Image.Image]) -> bytes:
 
 # --- spreadsheets ---------------------------------------------------------
 
-REGISTER = ["Invoice No", "Invoice Date", "Supplier", "Customer", "Subtotal", "Discount", "Shipping", "Tax", "Total", "Currency"]
+REGISTER = [
+    "Invoice No",
+    "Invoice Date",
+    "Supplier",
+    "Customer",
+    "Subtotal",
+    "Discount",
+    "Shipping",
+    "Tax",
+    "Total",
+    "Currency",
+]
 
 
 def register_rows(truths: list[Truth]) -> list[list]:
-    return [[t.invoice_number, t.invoice_date, t.supplier_name, t.customer_name, t.subtotal, t.discount, t.shipping, t.tax, t.total, t.currency] for t in truths]
+    return [
+        [
+            t.invoice_number,
+            t.invoice_date,
+            t.supplier_name,
+            t.customer_name,
+            t.subtotal,
+            t.discount,
+            t.shipping,
+            t.tax,
+            t.total,
+            t.currency,
+        ]
+        for t in truths
+    ]
 
 
 def register_xlsx(truths: list[Truth], title: str = "Purchase register", second: list[Truth] | None = None) -> bytes:
@@ -322,9 +477,39 @@ def lines_csv(truths: list[Truth], delimiter: str = ",", style: int = 0) -> byte
 
     out = io.StringIO()
     w = csv.writer(out, delimiter=delimiter)
-    w.writerow(["invoice_number", "invoice_date", "supplier", "customer", "item", "qty", "unit_price", "line_total", "subtotal", "discount", "shipping", "tax", "total", "currency"])
+    w.writerow(
+        [
+            "invoice_number",
+            "invoice_date",
+            "supplier",
+            "customer",
+            "item",
+            "qty",
+            "unit_price",
+            "line_total",
+            "subtotal",
+            "discount",
+            "shipping",
+            "tax",
+            "total",
+            "currency",
+        ]
+    )
     for t in truths:
         for i in t.items:
-            w.writerow([t.invoice_number, t.invoice_date.isoformat(), t.supplier_name, t.customer_name, i["description"], i["quantity"],
-                        *("" if v is None else money(v, style) for v in (i["unit_price"], i["amount"], t.subtotal, t.discount, t.shipping, t.tax, t.total)), t.currency])
+            w.writerow(
+                [
+                    t.invoice_number,
+                    t.invoice_date.isoformat(),
+                    t.supplier_name,
+                    t.customer_name,
+                    i["description"],
+                    i["quantity"],
+                    *(
+                        "" if v is None else money(v, style)
+                        for v in (i["unit_price"], i["amount"], t.subtotal, t.discount, t.shipping, t.tax, t.total)
+                    ),
+                    t.currency,
+                ]
+            )
     return out.getvalue().encode()

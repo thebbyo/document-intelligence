@@ -1,4 +1,5 @@
 """Connection pool and forward-only SQL migrations."""
+
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -17,8 +18,12 @@ def pool() -> ConnectionPool:
     global _pool
     if _pool is None:
         _pool = ConnectionPool(
-            settings().database_url, min_size=1, max_size=20, open=True,
-            kwargs={"row_factory": dict_row}, check=ConnectionPool.check_connection,
+            settings().database_url,
+            min_size=1,
+            max_size=20,
+            open=True,
+            kwargs={"row_factory": dict_row},
+            check=ConnectionPool.check_connection,
         )
     return _pool
 
@@ -42,8 +47,10 @@ def migrate() -> list[str]:
     with tx() as conn:
         # Several processes may start together; only one may migrate at a time.
         conn.execute("SELECT pg_advisory_xact_lock(727274)")
-        conn.execute("CREATE TABLE IF NOT EXISTS schema_migrations "
-                     "(name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())")
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS schema_migrations "
+            "(name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())"
+        )
         done = {r["name"] for r in conn.execute("SELECT name FROM schema_migrations")}
         for path in sorted(MIGRATIONS.glob("*.sql")):
             if path.name in done:

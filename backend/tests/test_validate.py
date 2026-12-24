@@ -1,14 +1,24 @@
 """One test per rule, in both directions: it fires on the fault and stays quiet without it."""
+
 from datetime import date, timedelta
 from decimal import Decimal as D
 
 import pytest
+
 from app.extract.model import Evidence, Extraction, Item
 from app.validate import validate
 
 TODAY = date(2025, 6, 30)
-GOOD = {"invoice_number": "A-1", "invoice_date": date(2025, 6, 1), "supplier_name": "Acme", "customer_name": "Beta", "currency": "GBP",
-        "subtotal": D("100.00"), "tax": D("20.00"), "total": D("120.00")}
+GOOD = {
+    "invoice_number": "A-1",
+    "invoice_date": date(2025, 6, 1),
+    "supplier_name": "Acme",
+    "customer_name": "Beta",
+    "currency": "GBP",
+    "subtotal": D("100.00"),
+    "tax": D("20.00"),
+    "total": D("120.00"),
+}
 
 
 def make(kind="invoice", items=None, confidence=0.95, **changes) -> Extraction:
@@ -27,8 +37,18 @@ def test_a_consistent_invoice_has_no_issues():
     assert codes(make()) == {}
 
 
-@pytest.mark.parametrize("name, severity", [("invoice_number", "error"), ("invoice_date", "error"), ("supplier_name", "error"), ("total", "error"),
-                                            ("customer_name", "warning"), ("currency", "warning"), ("tax", "info")])
+@pytest.mark.parametrize(
+    "name, severity",
+    [
+        ("invoice_number", "error"),
+        ("invoice_date", "error"),
+        ("supplier_name", "error"),
+        ("total", "error"),
+        ("customer_name", "warning"),
+        ("currency", "warning"),
+        ("tax", "info"),
+    ],
+)
 def test_missing_field(name, severity):
     found = [i for i in validate(make(**{name: None}), TODAY) if i.code == "missing_field"]
     assert [(i.field, i.severity) for i in found] == [(name, severity)]
@@ -46,7 +66,12 @@ def test_receipts_do_not_need_a_number_or_customer():
 
 def test_total_mismatch():
     issue = next(i for i in validate(make(total=D("130.00")), TODAY) if i.code == "total_mismatch")
-    assert issue.severity == "error" and "120.00" in issue.message and "130.00" in issue.message and issue.suggestion == "120.00"
+    assert (
+        issue.severity == "error"
+        and "120.00" in issue.message
+        and "130.00" in issue.message
+        and issue.suggestion == "120.00"
+    )
     assert "total_mismatch" not in codes(make(total=D("120.01")))  # rounding
 
 

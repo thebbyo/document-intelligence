@@ -1,4 +1,5 @@
 """Sentence embeddings, computed locally so document text never leaves the machine."""
+
 from functools import lru_cache
 
 from .config import settings

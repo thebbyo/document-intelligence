@@ -1,4 +1,5 @@
 """Finds a quoted value on the page. A value that cannot be found is not accepted."""
+
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass

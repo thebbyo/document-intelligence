@@ -1,4 +1,5 @@
 """Cross-checks two sets of invoices: PDF against PDF, or PDF against Excel."""
+
 from collections import defaultdict
 from decimal import Decimal
 
@@ -29,12 +30,18 @@ def reconcile(left: list[dict], right: list[dict]) -> tuple[dict, list[dict]]:
     pairs += _pair_similar(open_left, open_right)
 
     rows = [_compare(a, b, how) for a, b, how in pairs]
-    rows += [{"status": "missing_right", "how": None, "left": _side(r), "right": None, "differences": []} for r in open_left]
-    rows += [{"status": "missing_left", "how": None, "left": None, "right": _side(r), "differences": []} for r in open_right]
+    rows += [
+        {"status": "missing_right", "how": None, "left": _side(r), "right": None, "differences": []} for r in open_left
+    ]
+    rows += [
+        {"status": "missing_left", "how": None, "left": None, "right": _side(r), "differences": []} for r in open_right
+    ]
     order = {"mismatch": 0, "missing_right": 1, "missing_left": 2, "match": 3}
     rows.sort(key=lambda r: (order[r["status"]], (r["left"] or r["right"])["invoice_number"] or ""))
     summary = {s: sum(r["status"] == s for r in rows) for s in order}
-    summary["left_total"], summary["right_total"] = (str(sum((r["total"] or 0 for r in side), Decimal(0))) for side in (left, right))
+    summary["left_total"], summary["right_total"] = (
+        str(sum((r["total"] or 0 for r in side), Decimal(0))) for side in (left, right)
+    )
     summary["left_count"], summary["right_count"] = len(left), len(right)
     return summary, rows
 
@@ -94,14 +101,23 @@ def _agreement(a: dict, b: dict) -> int:
 
 
 def _compare(a: dict, b: dict, how: str) -> dict:
-    differences = [{"field": n, "left": _plain(a[n]), "right": _plain(b[n])}
-                   for n in COMPARED if a[n] is not None and b[n] is not None and not same(n, a[n], b[n])]
+    differences = [
+        {"field": n, "left": _plain(a[n]), "right": _plain(b[n])}
+        for n in COMPARED
+        if a[n] is not None and b[n] is not None and not same(n, a[n], b[n])
+    ]
     if how != "number":
         differences.insert(0, {"field": "invoice_number", "left": a["invoice_number"], "right": b["invoice_number"]})
     # A register often has no customer or tax column. That is not a disagreement, but it is worth showing.
     unchecked = [n for n in COMPARED if (a[n] is None) != (b[n] is None)]
-    return {"status": "mismatch" if differences else "match", "how": how, "left": _side(a), "right": _side(b),
-            "differences": differences, "unchecked": unchecked}
+    return {
+        "status": "mismatch" if differences else "match",
+        "how": how,
+        "left": _side(a),
+        "right": _side(b),
+        "differences": differences,
+        "unchecked": unchecked,
+    }
 
 
 def _side(r: dict) -> dict:

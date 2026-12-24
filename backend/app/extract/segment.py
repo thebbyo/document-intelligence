@@ -1,4 +1,5 @@
 """Splits a bundle PDF into the separate invoices inside it."""
+
 from dataclasses import dataclass, field
 
 from ..ingest.layout import Page, Segment
@@ -38,7 +39,9 @@ def read_facts(page: Page) -> PageFacts:
             facts.page_of = (int(m[1]), int(m[2]))
         if n < max(6, len(lines) // 4) and any(len(s.words) <= 4 and L.TITLE.search(s.text) for s in line):
             facts.titled = True
-        if any(L.TOTAL.match(s.text) and not L.NOT_TOTAL.search(s.text) for s in line) and any(c.isdigit() for c in text):
+        if any(L.TOTAL.match(s.text) and not L.NOT_TOTAL.search(s.text) for s in line) and any(
+            c.isdigit() for c in text
+        ):
             facts.has_total = True
     return facts
 

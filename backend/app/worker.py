@@ -3,6 +3,7 @@
 PDF and image parsers are native code. A hostile or broken file can hang or crash them in ways
 Python cannot catch, so each worker is its own process and the kernel ends it when time is up.
 """
+
 import logging
 import multiprocessing as mp
 import os
@@ -68,7 +69,11 @@ def main() -> None:
                 continue
             del crew[name]
             if proc.exitcode:
-                why = "Processing took too long and was stopped." if proc.exitcode == -signal.SIGALRM else "Processing crashed."
+                why = (
+                    "Processing took too long and was stopped."
+                    if proc.exitcode == -signal.SIGALRM
+                    else "Processing crashed."
+                )
                 log.warning("%s ended with %s, %d job(s) returned", name, proc.exitcode, recover(name, why))
         while len(crew) < settings().worker_processes:
             serial += 1

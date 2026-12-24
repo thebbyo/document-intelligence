@@ -24,7 +24,14 @@ async def lifespan(_: FastAPI):
     close_pool()
 
 
-app = FastAPI(title="Document Intelligence API", version="1.0.0", lifespan=lifespan, docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
+app = FastAPI(
+    title="Document Intelligence API",
+    version="1.0.0",
+    lifespan=lifespan,
+    docs_url="/api/docs",
+    redoc_url=None,
+    openapi_url="/api/openapi.json",
+)
 app.add_middleware(Guard)
 for r in (documents.router, records.router, reconciliations.router):
     app.include_router(r)
@@ -68,9 +75,15 @@ def stats(who: Annotated[str, Depends(actor)]) -> dict:
                    (SELECT count(*) FROM records WHERE status = 'needs_review') AS needs_review,
                    (SELECT count(*) FROM records WHERE status = 'approved') AS approved,
                    (SELECT count(*) FROM jobs WHERE status = 'queued') AS queued_jobs""").fetchone()
-        out["issues"] = conn.execute("SELECT code, count(DISTINCT record_id) AS records FROM issues WHERE severity <> 'info' "
-                                     "GROUP BY code ORDER BY 2 DESC LIMIT 12").fetchall()
-    out["ai"] = {"provider": settings().ai_provider, "mode": settings().ai_mode, "model": settings().ai_model} if settings().ai_provider != "none" else None
+        out["issues"] = conn.execute(
+            "SELECT code, count(DISTINCT record_id) AS records FROM issues WHERE severity <> 'info' "
+            "GROUP BY code ORDER BY 2 DESC LIMIT 12"
+        ).fetchall()
+    out["ai"] = (
+        {"provider": settings().ai_provider, "mode": settings().ai_mode, "model": settings().ai_model}
+        if settings().ai_provider != "none"
+        else None
+    )
     return out
 
 

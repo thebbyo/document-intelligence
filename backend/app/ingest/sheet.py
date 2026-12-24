@@ -1,4 +1,5 @@
 """XLSX, XLS and CSV to named grids of strings."""
+
 import csv
 import io
 from collections.abc import Iterator
@@ -96,7 +97,9 @@ def _flag_unsaved_formulas(book, sheets: list[Sheet]) -> None:
         ws.reset_dimensions()
         missing = sum(
             isinstance(v, str) and v.startswith("=") and not sheet.rows[r][c]
-            for r, row in enumerate(ws.iter_rows(max_col=MAX_COLS, max_row=len(sheet.rows), values_only=True)) for c, v in enumerate(row))
+            for r, row in enumerate(ws.iter_rows(max_col=MAX_COLS, max_row=len(sheet.rows), values_only=True))
+            for c, v in enumerate(row)
+        )
         if missing:
             sheet.warnings.append(f"{missing} formula cells have no saved result. Open and save the file in Excel.")
 
@@ -157,5 +160,7 @@ def decode(raw: bytes) -> str:
         except UnicodeDecodeError:
             continue
     # Windows and Asian encodings only: left open, short files are taken for DOS code pages nobody exports today.
-    guess = from_bytes(raw[:200_000], cp_isolation=["cp1252", "cp1251", "cp1256", "shift_jis", "gb18030", "big5", "euc_kr"]).best()
+    guess = from_bytes(
+        raw[:200_000], cp_isolation=["cp1252", "cp1251", "cp1256", "shift_jis", "gb18030", "big5", "euc_kr"]
+    ).best()
     return raw.decode(guess.encoding if guess else "cp1252", errors="replace")

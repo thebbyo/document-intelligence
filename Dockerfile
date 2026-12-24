@@ -16,7 +16,7 @@ WORKDIR /app
 COPY backend/requirements.txt backend/requirements.lock ./
 RUN pip install --no-deps -r requirements.lock
 # The embedding model ships in the image, so semantic search needs no network at run time.
-RUN python -c "from fastembed import TextEmbedding; TextEmbedding('BAAI/bge-small-en-v1.5', cache_dir='/opt/models')"
+RUN python -c "from fastembed import TextEmbedding; TextEmbedding('BAAI/bge-small-en-v1.5', cache_dir='/opt/models')" && chmod -R a+rwX /opt/models
 RUN useradd --uid 10001 --create-home app && mkdir -p /data && chown app /data
 
 FROM base AS dev

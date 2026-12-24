@@ -1,34 +1,44 @@
 """Every accepted format, plus the damaged and hostile files people really upload."""
+
 import io
 import zipfile
 
 import numpy as np
 import pytest
-import samples as S
-from app.errors import PermanentError, UnsupportedFile
-from app.ingest import ocr, pdf, sheet
-from app.ingest.layout import page_text
-from app.ingest.sniff import sniff
 from openpyxl import Workbook
 from PIL import Image
 from rapidfuzz import fuzz
 
+import samples as S
+from app.errors import PermanentError, UnsupportedFile
+from app.extract.rules import extract
+from app.extract.segment import split
+from app.ingest import ocr, pdf, sheet
+from app.ingest.layout import page_text
+from app.ingest.sniff import sniff
+
 T = S.make(3, style=0)
 
 
-@pytest.mark.parametrize("make, kind", [
-    (lambda: S.pdf(T), "pdf"),
-    (lambda: S.image_bytes([Image.new("RGB", (9, 9))], "PNG"), "image"),
-    (lambda: S.image_bytes([Image.new("RGB", (9, 9))], "JPEG"), "image"),
-    (lambda: S.image_bytes([Image.new("RGB", (9, 9))], "TIFF"), "image"),
-    (lambda: S.register_xlsx([T]), "xlsx"),
-    (lambda: S.register_xls([T]), "xls"),
-])
+@pytest.mark.parametrize(
+    "make, kind",
+    [
+        (lambda: S.pdf(T), "pdf"),
+        (lambda: S.image_bytes([Image.new("RGB", (9, 9))], "PNG"), "image"),
+        (lambda: S.image_bytes([Image.new("RGB", (9, 9))], "JPEG"), "image"),
+        (lambda: S.image_bytes([Image.new("RGB", (9, 9))], "TIFF"), "image"),
+        (lambda: S.register_xlsx([T]), "xlsx"),
+        (lambda: S.register_xls([T]), "xls"),
+    ],
+)
 def test_type_comes_from_content_not_from_the_name(on_disk, make, kind):
     assert sniff(on_disk(make()), "misleading.csv") == kind
 
 
-@pytest.mark.parametrize("data, name", [(b"", "a.pdf"), (b"MZ\x90\x00 program", "a.pdf"), (b"<html></html>", "a.html"), (b"\x00\x01\x02", "a.csv")])
+@pytest.mark.parametrize(
+    "data, name",
+    [(b"", "a.pdf"), (b"MZ\x90\x00 program", "a.pdf"), (b"<html></html>", "a.html"), (b"\x00\x01\x02", "a.csv")],
+)
 def test_unsupported_files_are_refused(on_disk, data, name):
     with pytest.raises(UnsupportedFile):
         sniff(on_disk(data), name)
@@ -123,7 +133,9 @@ def test_blank_page_gives_no_words_and_no_error():
 
 
 def test_multi_page_tiff(on_disk):
-    path = on_disk(S.image_bytes([Image.new("RGB", (40, 40)), Image.new("RGB", (50, 50)), Image.new("RGB", (60, 60))], "TIFF"))
+    path = on_disk(
+        S.image_bytes([Image.new("RGB", (40, 40)), Image.new("RGB", (50, 50)), Image.new("RGB", (60, 60))], "TIFF")
+    )
     assert ocr.frame_count(path) == 3
     assert [f.width for f in ocr.frames(path, 1, 3)] == [50, 60]
 
@@ -185,3 +197,14 @@ def test_row_limit(on_disk, config):
     config(max_sheet_rows=5)
     with pytest.raises(PermanentError, match="more than 5 rows"):
         sheet.read_sheets(on_disk(b"a,b\n" * 6), "csv")
+
+
+@pytest.mark.parametrize(("dpi", "seed", "level"), [(200, 5, 1), (150, 6, 2)])
+def test_tilted_tables_keep_their_rows_and_narrow_columns(dpi, seed, level):
+    truth = S.make(240, style=0, lines=5)
+    page, _ = ocr.read_image(S.degrade(S.pictures(S.pdf(truth), dpi)[0], seed, level=level), 1)
+    items = extract(split([page])[0]).items
+    assert len(items) == 5 and all(i.unit_price and i.amount for i in items)
+    # OCR may still lose or misread a digit on a poor picture; the checks in validate.py are there to catch it.
+    want = [(i["quantity"], i["amount"]) for i in truth.items]
+    assert sum((i.quantity, i.amount) in want for i in items) >= (4 if level == 1 else 3)

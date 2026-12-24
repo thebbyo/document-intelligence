@@ -1,4 +1,5 @@
 """Decides what a file is from its bytes. The extension is only a tie-breaker for text."""
+
 import zipfile
 from pathlib import Path
 

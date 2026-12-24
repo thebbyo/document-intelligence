@@ -1,4 +1,5 @@
 """Turns each public dataset's own labels into our field names."""
+
 from datetime import datetime
 from decimal import Decimal
 
@@ -20,10 +21,20 @@ def invoice(gt: dict) -> dict:
     return {
         "invoice_number": head.get("invoice_no"),
         "invoice_date": datetime.strptime(issued, "%m/%d/%Y").date().isoformat() if issued else None,
-        "supplier_name": head.get("seller"), "customer_name": head.get("client"),
-        "subtotal": _money(foot.get("total_net_worth"), ","), "tax": _money(foot.get("total_vat"), ","),
-        "total": _money(foot.get("total_gross_worth"), ","), "currency": "USD" if foot else None,
-        "items": [{"description": i.get("item_desc", ""), "quantity": _money(i.get("item_qty"), ","), "amount": _money(i.get("item_net_worth"), ",")} for i in items],
+        "supplier_name": head.get("seller"),
+        "customer_name": head.get("client"),
+        "subtotal": _money(foot.get("total_net_worth"), ","),
+        "tax": _money(foot.get("total_vat"), ","),
+        "total": _money(foot.get("total_gross_worth"), ","),
+        "currency": "USD" if foot else None,
+        "items": [
+            {
+                "description": i.get("item_desc", ""),
+                "quantity": _money(i.get("item_qty"), ","),
+                "amount": _money(i.get("item_net_worth"), ","),
+            }
+            for i in items
+        ],
     }
 
 
@@ -37,7 +48,12 @@ def receipt(gt: dict) -> dict:
     menu = menu if isinstance(menu, list) else [menu]
     first = lambda v: v[0] if isinstance(v, list) else v  # noqa: E731
     return {
-        "subtotal": whole(sub.get("subtotal_price")), "tax": whole(sub.get("tax_price")),
+        "subtotal": whole(sub.get("subtotal_price")),
+        "tax": whole(sub.get("tax_price")),
         "total": whole(total.get("total_price")),
-        "items": [{"description": str(first(m.get("nm", ""))), "amount": whole(m.get("price"))} for m in menu if isinstance(m, dict) and m.get("price")],
+        "items": [
+            {"description": str(first(m.get("nm", ""))), "amount": whole(m.get("price"))}
+            for m in menu
+            if isinstance(m, dict) and m.get("price")
+        ],
     }

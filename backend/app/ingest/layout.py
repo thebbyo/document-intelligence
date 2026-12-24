@@ -1,4 +1,5 @@
 """The shape every input is reduced to: pages of positioned words."""
+
 import re
 from dataclasses import dataclass, field
 
@@ -13,6 +14,7 @@ def clean(text: str) -> str:
 @dataclass(slots=True)
 class Word:
     """Box is in page units, 0..1 from the top left, so it survives any render size."""
+
     text: str
     x0: float
     y0: float
@@ -27,6 +29,7 @@ class Word:
 @dataclass(slots=True)
 class Segment:
     """Words on one line with no column-sized gap between them."""
+
     words: list[Word]
     page: int
     line: int
@@ -112,7 +115,8 @@ def words_from_text(text: str) -> tuple[list[Word], float, float]:
     n = len(rows)
     words = [
         Word(m.group(), m.start() / cols, (r + 0.1) / n, m.end() / cols, (r + 0.9) / n)
-        for r, row in enumerate(rows) for m in re.finditer(r"\S+", row)
+        for r, row in enumerate(rows)
+        for m in re.finditer(r"\S+", row)
     ]
     # A character cell is about 0.6 wide by 1.25 tall; 0.8 of the row is the glyph.
     return words, cols * 0.6, n * 1.25
@@ -124,6 +128,8 @@ def words_from_grid(rows: list[list[str]]) -> tuple[list[Word], float, float]:
     n = len(rows) or 1
     words = [
         Word(cell, (c + 0.02) / cols, (r + 0.15) / n, (c + 0.75) / cols, (r + 0.85) / n)
-        for r, row in enumerate(rows) for c, cell in enumerate(row) if cell
+        for r, row in enumerate(rows)
+        for c, cell in enumerate(row)
+        if cell
     ]
     return words, cols * 10.0, n * 1.4

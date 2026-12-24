@@ -1,4 +1,5 @@
 """Spreadsheets that list many invoices: one per row, or one per group of line rows."""
+
 import re
 from decimal import Decimal
 
@@ -10,17 +11,36 @@ from .numbers import CURRENCY_CODES, detect_decimal, find_currency, parse_amount
 I = re.IGNORECASE
 _HEADINGS = [
     ("due", re.compile(r"due|paid|payment|status|ship(?:ped)?\b|deliver|order", I)),
-    ("invoice_number", re.compile(r"^(?:tax\s*)?(?:invoice|inv|bill|document|doc|receipt|voucher)\W*(?:no|num|number|nr|id|ref|#|reference)?\W*$", I)),
-    ("invoice_date", re.compile(r"^(?:invoice|inv|bill|document|doc|issue|posting|receipt)?\W*date\W*(?:of issue|issued)?$", I)),
+    (
+        "invoice_number",
+        re.compile(
+            r"^(?:tax\s*)?(?:invoice|inv|bill|document|doc|receipt|voucher)\W*(?:no|num|number|nr|id|ref|#|reference)?\W*$",
+            I,
+        ),
+    ),
+    (
+        "invoice_date",
+        re.compile(r"^(?:invoice|inv|bill|document|doc|issue|posting|receipt)?\W*date\W*(?:of issue|issued)?$", I),
+    ),
     ("supplier_name", re.compile(r"supplier|vendor|seller|merchant|^from$|payee|issued by", I)),
     ("customer_name", re.compile(r"customer|client|buyer|bill(?:ed)?\s*to|sold\s*to|^to$", I)),
     ("currency", re.compile(r"currency|^ccy$|^curr\.?$", I)),
     ("quantity", re.compile(r"^(?:qty|quantity|units|hours)\W*$", I)),
     ("unit_price", re.compile(r"^(?:unit\s*(?:price|cost|rate)|price|rate)\b", I)),
-    ("amount", re.compile(r"^(?:line\s*(?:total|amount|value)|ext(?:ended)?\s*(?:price|amount)|item\s*(?:total|amount))\W*$", I)),
+    (
+        "amount",
+        re.compile(
+            r"^(?:line\s*(?:total|amount|value)|ext(?:ended)?\s*(?:price|amount)|item\s*(?:total|amount))\W*$", I
+        ),
+    ),
     ("description", re.compile(r"description|^item|product|particulars|details|^service", I)),
     ("subtotal", re.compile(r"sub[\s_-]*total|^net\b|taxable|before\s*tax|excl", I)),
-    ("tax", re.compile(r"^(?:total\s*)?(?:tax|vat|gst|sales\s*tax)(?:\s*(?:amount|amt|total|value))?\W*(?:\([a-z]{3}\))?$", I)),
+    (
+        "tax",
+        re.compile(
+            r"^(?:total\s*)?(?:tax|vat|gst|sales\s*tax)(?:\s*(?:amount|amt|total|value))?\W*(?:\([a-z]{3}\))?$", I
+        ),
+    ),
     ("discount", re.compile(r"discount", I)),
     ("shipping", re.compile(r"shipping|freight|carriage", I)),
     ("total", re.compile(r"total|gross|^amount|^value$", I)),
@@ -48,7 +68,7 @@ def find_header(rows: list[list[str]]) -> tuple[int, dict[str, int]] | None:
         fields = set(cols) - {"due"}
         if "invoice_number" in fields and len(fields) >= 3 and fields & {"total", "subtotal", "amount"}:
             # An invoice form can say "Invoice No | Date | Total" once; a register fills the rows below.
-            below = [r2 for r2 in rows[r + 1:r + 6] if _cell(r2, cols["invoice_number"])]
+            below = [r2 for r2 in rows[r + 1 : r + 6] if _cell(r2, cols["invoice_number"])]
             if below and any(re.search(r"\d", _cell(b, cols["invoice_number"])) for b in below):
                 cols.pop("due", None)
                 return r, cols
@@ -71,7 +91,7 @@ def extract_register(page: Page, rows: list[list[str]], typed: bool) -> list[Ext
     if not header:
         return None
     top, cols = header
-    body = [(n, r) for n, r in enumerate(rows[top + 1:], top + 1) if any(r)]
+    body = [(n, r) for n, r in enumerate(rows[top + 1 :], top + 1) if any(r)]
     money_cols = [cols[k] for k in (*MONEY_FIELDS, "amount", "unit_price") if k in cols]
     decimal = "." if typed else detect_decimal(_cell(r, c) for _, r in body[:2000] for c in money_cols)
     order = detect_order(_cell(r, cols.get("invoice_date")) for _, r in body)
@@ -84,7 +104,11 @@ def extract_register(page: Page, rows: list[list[str]], typed: bool) -> list[Ext
         number = _cell(row, cols["invoice_number"])
         if FOOTER.match(number) or not number and FOOTER.match(next(filter(None, row), "")):
             continue
-        same = current is not None and per_line and (not number or invoice_key(number) == invoice_key(current.get("invoice_number")))
+        same = (
+            current is not None
+            and per_line
+            and (not number or invoice_key(number) == invoice_key(current.get("invoice_number")))
+        )
         if not same:
             current = _read_row(page, row, n, cols, decimal, order, width, height)
             records.append(current)

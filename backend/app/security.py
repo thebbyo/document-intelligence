@@ -1,4 +1,5 @@
 """Who may call the API, how often, and the headers every response carries."""
+
 import hashlib
 import hmac
 import time
@@ -16,7 +17,7 @@ HEADERS = {
     "Referrer-Policy": "no-referrer",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
     "Content-Security-Policy": "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self'; "
-                               "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+    "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
 }
 
 
@@ -40,8 +41,15 @@ def open_session(key: str, response: Response) -> str:
     if name is None:
         raise HTTPException(401, "That access key is not valid.")
     expires = int(time.time()) + settings().session_hours * 3600
-    response.set_cookie(COOKIE, f"{name}|{expires}|{_sign(name, expires)}", max_age=settings().session_hours * 3600,
-                        httponly=True, samesite="strict", secure=settings().cookie_secure, path="/api")
+    response.set_cookie(
+        COOKIE,
+        f"{name}|{expires}|{_sign(name, expires)}",
+        max_age=settings().session_hours * 3600,
+        httponly=True,
+        samesite="strict",
+        secure=settings().cookie_secure,
+        path="/api",
+    )
     return name
 
 
@@ -76,7 +84,12 @@ class Guard(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next):
         if request.url.path.startswith("/api/") and request.url.path != "/api/health" and not self._allow(request):
-            response = Response('{"detail":"Too many requests. Wait a minute and try again."}', 429, {"Retry-After": "60"}, "application/json")
+            response = Response(
+                '{"detail":"Too many requests. Wait a minute and try again."}',
+                429,
+                {"Retry-After": "60"},
+                "application/json",
+            )
         else:
             response = await call_next(request)
         for name, value in HEADERS.items():

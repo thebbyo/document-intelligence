@@ -8,6 +8,8 @@ CREATE TABLE documents (
     filename      text NOT NULL,
     kind          text NOT NULL CHECK (kind IN ('pdf','image','xlsx','xls','csv','text')),
     size_bytes    bigint NOT NULL,
+    -- A second set of the same invoices, loaded to compare against; it never counts as a duplicate.
+    is_copy       boolean NOT NULL DEFAULT false,
     status        text NOT NULL DEFAULT 'queued'
                   CHECK (status IN ('queued','processing','completed','completed_with_errors','failed')),
     stage         text NOT NULL DEFAULT 'queued',

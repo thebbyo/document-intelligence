@@ -1,24 +1,42 @@
 """Date parsing that admits when day and month could be swapped."""
+
 import re
 from collections.abc import Iterable
 from datetime import date
 
-_MONTHS = {m: i for i, names in enumerate([
-    "jan january januar janvier enero", "feb february februar février fevrier febrero", "mar march märz mars marzo",
-    "apr april avril abril", "may mai mayo", "jun june juni juin junio", "jul july juli juillet julio",
-    "aug august août aout agosto", "sep sept september septembre septiembre", "oct october oktober okt octobre octubre",
-    "nov november novembre noviembre", "dec december dezember dez décembre decembre diciembre",
-], 1) for m in names.split()}
+_MONTHS = {
+    m: i
+    for i, names in enumerate(
+        [
+            "jan january januar janvier enero",
+            "feb february februar février fevrier febrero",
+            "mar march märz mars marzo",
+            "apr april avril abril",
+            "may mai mayo",
+            "jun june juni juin junio",
+            "jul july juli juillet julio",
+            "aug august août aout agosto",
+            "sep sept september septembre septiembre",
+            "oct october oktober okt octobre octubre",
+            "nov november novembre noviembre",
+            "dec december dezember dez décembre decembre diciembre",
+        ],
+        1,
+    )
+    for m in names.split()
+}
 _NAME = "|".join(sorted(_MONTHS, key=len, reverse=True))
 
 ISO = re.compile(r"(?<!\d)(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)")
 NUMERIC = re.compile(r"(?<![\d/.-])(\d{1,2})\s?([-/.])\s?(\d{1,2})\s?\2\s?(\d{4}|\d{2})(?![\d/-])")
-DAY_NAME = re.compile(rf"(?<!\d)(\d{{1,2}})(?:st|nd|rd|th)?[\s\-./]*({_NAME})\b\.?[\s\-./,]*(\d{{4}}|\d{{2}})(?!\d)", re.I)
+DAY_NAME = re.compile(
+    rf"(?<!\d)(\d{{1,2}})(?:st|nd|rd|th)?[\s\-./]*({_NAME})\b\.?[\s\-./,]*(\d{{4}}|\d{{2}})(?!\d)", re.I
+)
 NAME_DAY = re.compile(rf"\b({_NAME})\b\.?\s*(\d{{1,2}})(?:st|nd|rd|th)?\s*,?\s*(\d{{4}})(?!\d)", re.I)
 
 
 def detect_order(texts: Iterable[str], currency: str | None = None) -> str | None:
-    """"DMY" or "MDY" when any date in the document settles it, else a currency hint, else None."""
+    """ "DMY" or "MDY" when any date in the document settles it, else a currency hint, else None."""
     dmy = mdy = 0
     for text in texts:
         for a, _, b, _ in NUMERIC.findall(text):

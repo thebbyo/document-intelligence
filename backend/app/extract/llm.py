@@ -1,4 +1,5 @@
 """Language model extraction. The model only copies text; this code decides what to believe."""
+
 import json
 import logging
 from functools import lru_cache
@@ -29,6 +30,7 @@ class Line(BaseModel):
 
 class Reply(BaseModel):
     """Every value is a string copied from the page, never a parsed number."""
+
     model_config = ConfigDict(extra="forbid")
     invoice_number: str | None
     invoice_date: str | None
@@ -72,8 +74,15 @@ def _anthropic(document: str) -> Reply:
             messages=[{"role": "user", "content": document}],
             output_format=Reply,
         )
-    except (anthropic.AuthenticationError, anthropic.PermissionDeniedError, anthropic.NotFoundError, anthropic.BadRequestError) as e:
-        raise PermanentError(f"The AI provider rejected the request ({e.status_code}). Check AI_API_KEY and AI_MODEL.") from e
+    except (
+        anthropic.AuthenticationError,
+        anthropic.PermissionDeniedError,
+        anthropic.NotFoundError,
+        anthropic.BadRequestError,
+    ) as e:
+        raise PermanentError(
+            f"The AI provider rejected the request ({e.status_code}). Check AI_API_KEY and AI_MODEL."
+        ) from e
     except (anthropic.APIStatusError, anthropic.APIConnectionError) as e:
         raise ModelUnavailable(type(e).__name__) from e
     except (ValidationError, json.JSONDecodeError) as e:
@@ -92,15 +101,24 @@ def _openai(document: str) -> Reply:
     body = {
         "model": cfg.ai_model,
         "messages": [{"role": "system", "content": PROMPT}, {"role": "user", "content": document}],
-        "response_format": {"type": "json_schema", "json_schema": {"name": "invoice", "strict": True, "schema": Reply.model_json_schema()}},
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {"name": "invoice", "strict": True, "schema": Reply.model_json_schema()},
+        },
     }
     try:
-        res = httpx.post(f"{cfg.ai_base_url.rstrip('/')}/chat/completions", json=body, timeout=cfg.ai_timeout_s,
-                         headers={"Authorization": f"Bearer {key}"} if key else {})
+        res = httpx.post(
+            f"{cfg.ai_base_url.rstrip('/')}/chat/completions",
+            json=body,
+            timeout=cfg.ai_timeout_s,
+            headers={"Authorization": f"Bearer {key}"} if key else {},
+        )
     except httpx.HTTPError as e:
         raise ModelUnavailable(type(e).__name__) from e
     if res.status_code in (400, 401, 403, 404):
-        raise PermanentError(f"The AI provider rejected the request ({res.status_code}). Check AI_API_KEY and AI_MODEL.")
+        raise PermanentError(
+            f"The AI provider rejected the request ({res.status_code}). Check AI_API_KEY and AI_MODEL."
+        )
     if res.status_code >= 300:
         raise ModelUnavailable(f"HTTP {res.status_code}")
     try:
@@ -115,7 +133,7 @@ def document_text(pages: list[Page]) -> str:
     if len(text) <= limit:
         return text
     # Headers sit at the start and totals at the end; say plainly that the middle is gone.
-    return f"{text[: limit * 2 // 3]}\n[... middle of a long document left out ...]\n{text[-limit // 3:]}"
+    return f"{text[: limit * 2 // 3]}\n[... middle of a long document left out ...]\n{text[-limit // 3 :]}"
 
 
 def extract(pages: list[Page], rules: Extraction) -> Extraction:
@@ -168,8 +186,14 @@ def merge(rules: Extraction, ai: Extraction) -> Extraction:
     """Agreement raises confidence. In a dispute, the side whose totals add up wins."""
     from ..validate import adds_up
 
-    out = Extraction(kind=rules.kind, page_from=rules.page_from, page_to=rules.page_to, extractor="rules+ai",
-                     unreadable=dict(rules.unreadable), rejected=ai.rejected)
+    out = Extraction(
+        kind=rules.kind,
+        page_from=rules.page_from,
+        page_to=rules.page_to,
+        extractor="rules+ai",
+        unreadable=dict(rules.unreadable),
+        rejected=ai.rejected,
+    )
     money_from = ai if adds_up(ai) and not adds_up(rules) else rules
     for name in {*rules.values, *ai.values}:
         a, b = rules.get(name), ai.get(name)
@@ -178,12 +202,29 @@ def merge(rules: Extraction, ai: Extraction) -> Extraction:
             out.put(name, source.values[name], source.evidence[name])
         elif _agree(a, b):
             ev = rules.evidence[name]
-            out.put(name, a, Evidence(max(ev.confidence, 0.95) if not ev.note else ev.confidence, ev.text, ev.page, ev.box, "rules+ai", ev.note))
+            out.put(
+                name,
+                a,
+                Evidence(
+                    max(ev.confidence, 0.95) if not ev.note else ev.confidence,
+                    ev.text,
+                    ev.page,
+                    ev.box,
+                    "rules+ai",
+                    ev.note,
+                ),
+            )
         else:
             source = money_from if name in MONEY_FIELDS else rules if rules.evidence[name].confidence >= 0.8 else ai
             other = b if source is rules else a
             ev = source.evidence[name]
-            out.put(name, source.values[name], Evidence(min(ev.confidence, 0.55), ev.text, ev.page, ev.box, ev.source, f"The other reader found {other}"))
+            out.put(
+                name,
+                source.values[name],
+                Evidence(
+                    min(ev.confidence, 0.55), ev.text, ev.page, ev.box, ev.source, f"The other reader found {other}"
+                ),
+            )
         out.unreadable.pop(name, None)
     out.items = _better_items(rules, ai, out)
     if out.kind == "other" and out.get("total") is not None:
@@ -203,4 +244,5 @@ def _better_items(rules: Extraction, ai: Extraction, out: Extraction) -> list[It
         if not items or not targets:
             return 10**12
         return min(abs(sum(i.amount or 0 for i in items) - t) for t in targets)
+
     return ai.items if gap(ai.items) < gap(rules.items) or not rules.items else rules.items

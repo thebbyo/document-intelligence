@@ -1,4 +1,5 @@
 """Digital PDF text with word positions, and page rendering, through PDFium."""
+
 import ctypes
 from collections.abc import Iterator
 from contextlib import contextmanager

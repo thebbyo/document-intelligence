@@ -1,4 +1,5 @@
 """Checks one record against itself. Checks against other records live in store.py, in SQL."""
+
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
@@ -10,14 +11,29 @@ D0 = Decimal(0)
 CENT = Decimal("0.02")
 
 NAMES = {
-    "invoice_number": "Invoice number", "invoice_date": "Invoice date", "supplier_name": "Supplier",
-    "customer_name": "Customer", "subtotal": "Subtotal", "tax": "Tax", "discount": "Discount",
-    "shipping": "Shipping", "total": "Total", "currency": "Currency",
+    "invoice_number": "Invoice number",
+    "invoice_date": "Invoice date",
+    "supplier_name": "Supplier",
+    "customer_name": "Customer",
+    "subtotal": "Subtotal",
+    "tax": "Tax",
+    "discount": "Discount",
+    "shipping": "Shipping",
+    "total": "Total",
+    "currency": "Currency",
 }
 # What each kind of paper is expected to carry. Shops do not print a customer on a till receipt.
 REQUIRED = {
-    "invoice": {"invoice_number": "error", "invoice_date": "error", "supplier_name": "error", "total": "error",
-                "customer_name": "warning", "currency": "warning", "subtotal": "info", "tax": "info"},
+    "invoice": {
+        "invoice_number": "error",
+        "invoice_date": "error",
+        "supplier_name": "error",
+        "total": "error",
+        "customer_name": "warning",
+        "currency": "warning",
+        "subtotal": "info",
+        "tax": "info",
+    },
     "receipt": {"total": "error", "supplier_name": "warning", "invoice_date": "warning", "currency": "info"},
     "credit_note": {"invoice_number": "error", "invoice_date": "error", "supplier_name": "error", "total": "error"},
 }
@@ -54,7 +70,15 @@ def adds_up(x: Extraction) -> bool:
 def validate(x: Extraction, today: date | None = None) -> list[Issue]:
     if x.kind == "other":
         return [Issue("not_an_invoice", "warning", "No invoice or receipt was recognised here. Check the page.")]
-    issues = [*_missing(x), *_unreadable(x), *_amounts(x), *_totals(x), *_items(x), *_dates(x, today or date.today()), *_confidence(x)]
+    issues = [
+        *_missing(x),
+        *_unreadable(x),
+        *_amounts(x),
+        *_totals(x),
+        *_items(x),
+        *_dates(x, today or date.today()),
+        *_confidence(x),
+    ]
     return issues
 
 
@@ -80,10 +104,21 @@ def _derived(x: Extraction, name: str) -> str | None:
 
 def _unreadable(x: Extraction):
     for name, raw in x.unreadable.items():
-        yield Issue("invalid_number", "error", f'{NAMES[name]} reads "{raw}", which is not a valid number.', name, _derived(x, name))
+        yield Issue(
+            "invalid_number",
+            "error",
+            f'{NAMES[name]} reads "{raw}", which is not a valid number.',
+            name,
+            _derived(x, name),
+        )
     for name, raw in x.rejected.items():
         if x.get(name) is None and name in NAMES:
-            yield Issue("ungrounded_value", "info", f'The AI suggested "{raw[:80]}", but that text is not on the page, so it was not used.', name)
+            yield Issue(
+                "ungrounded_value",
+                "info",
+                f'The AI suggested "{raw[:80]}", but that text is not on the page, so it was not used.',
+                name,
+            )
 
 
 def _amounts(x: Extraction):
@@ -91,13 +126,17 @@ def _amounts(x: Extraction):
     for name in MONEY_FIELDS:
         value = x.get(name)
         if value is not None and value < 0 and not credit:
-            yield Issue("negative_amount", "error", f"{NAMES[name]} is negative on a document that is not a credit note.", name)
+            yield Issue(
+                "negative_amount", "error", f"{NAMES[name]} is negative on a document that is not a credit note.", name
+            )
     total = x.get("total")
     if total == 0:
         yield Issue("zero_total", "warning", "Total is zero.", "total")
     base, tax = x.get("subtotal"), x.get("tax")
     if base and tax and base > 0 and tax / base > Decimal("0.4"):
-        yield Issue("unusual_tax", "warning", f"Tax is {tax / base:.0%} of the subtotal, which is unusually high.", "tax")
+        yield Issue(
+            "unusual_tax", "warning", f"Tax is {tax / base:.0%} of the subtotal, which is unusually high.", "tax"
+        )
 
 
 def _totals(x: Extraction):
@@ -108,8 +147,13 @@ def _totals(x: Extraction):
         severity = "info" if x.kind == "receipt" else "warning"
         yield Issue("tax_included", severity, "The total matches only if the subtotal already includes tax.", "total")
         return
-    yield Issue("total_mismatch", "error", f"Subtotal, tax and other charges come to {_fmt(expected)}, but the total is {_fmt(total)}.",
-                "total", str(expected))
+    yield Issue(
+        "total_mismatch",
+        "error",
+        f"Subtotal, tax and other charges come to {_fmt(expected)}, but the total is {_fmt(total)}.",
+        "total",
+        str(expected),
+    )
 
 
 def _items(x: Extraction):
@@ -123,9 +167,13 @@ def _items(x: Extraction):
         product = item.quantity * item.unit_price
         # Printed unit prices are rounded, so the allowance grows with quantity.
         if abs(product - item.amount) > max(CENT, abs(item.quantity) * Decimal("0.006")):
-            yield Issue("line_mismatch", "warning",
-                        f"Line {n}: {_fmt(item.quantity)} × {_fmt(item.unit_price)} is {_fmt(product)}, but the line shows {_fmt(item.amount)}.",
-                        f"line_items.{n}", str(product.quantize(Decimal("0.01"))))
+            yield Issue(
+                "line_mismatch",
+                "warning",
+                f"Line {n}: {_fmt(item.quantity)} × {_fmt(item.unit_price)} is {_fmt(product)}, but the line shows {_fmt(item.amount)}.",
+                f"line_items.{n}",
+                str(product.quantize(Decimal("0.01"))),
+            )
     if any(i.amount is None for i in x.items):
         return
     lines = sum(i.amount for i in x.items)
@@ -135,7 +183,13 @@ def _items(x: Extraction):
     if targets and all(abs(lines - t) > room for t in targets):
         compared = x.get("subtotal") if x.get("subtotal") is not None else x.get("total")
         name = "subtotal" if x.get("subtotal") is not None else "total"
-        yield Issue("items_mismatch", "warning", f"Line items add up to {_fmt(lines)}, but the {name} is {_fmt(compared)}.", name, str(lines))
+        yield Issue(
+            "items_mismatch",
+            "warning",
+            f"Line items add up to {_fmt(lines)}, but the {name} is {_fmt(compared)}.",
+            name,
+            str(lines),
+        )
 
 
 def _net(x: Extraction) -> Decimal | None:
@@ -151,11 +205,18 @@ def _dates(x: Extraction, today: date):
     if issued > today + timedelta(days=1):
         yield Issue("future_date", "warning", f"Invoice date {issued.isoformat()} is in the future.", "invoice_date")
     elif issued < today - timedelta(days=365 * 15):
-        yield Issue("old_date", "warning", f"Invoice date {issued.isoformat()} is more than 15 years ago.", "invoice_date")
+        yield Issue(
+            "old_date", "warning", f"Invoice date {issued.isoformat()} is more than 15 years ago.", "invoice_date"
+        )
     note = x.evidence["invoice_date"].note if "invoice_date" in x.evidence else None
     if note and x.evidence["invoice_date"].source != "manual":
         raw = x.evidence["invoice_date"].text
-        yield Issue("ambiguous_date", "warning", f'"{raw}" was read as {issued.isoformat()}, but day and month could be swapped.', "invoice_date")
+        yield Issue(
+            "ambiguous_date",
+            "warning",
+            f'"{raw}" was read as {issued.isoformat()}, but day and month could be swapped.',
+            "invoice_date",
+        )
 
 
 def _confidence(x: Extraction):

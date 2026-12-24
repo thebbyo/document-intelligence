@@ -1,4 +1,5 @@
 """Two OCR engines: Tesseract for clean scans, PP-OCR when Tesseract is unsure."""
+
 import re
 from collections.abc import Iterator
 from functools import lru_cache
@@ -45,7 +46,7 @@ def frame_count(path: Path) -> int:
 
 def read_image(image: Image.Image, no: int) -> tuple[Page, Image.Image]:
     """Returns the page and the upright image its boxes refer to."""
-    rgb = _resize(np.asarray(image))
+    rgb = _prepare(_resize(np.asarray(image)))
     words, score = _tesseract(cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY))
     if score < settings().ocr_retry_below:
         if turn := _orientation(cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)):
@@ -68,12 +69,57 @@ def _resize(a: np.ndarray) -> np.ndarray:
     return cv2.resize(a, None, fx=scale, fy=scale, interpolation=how)
 
 
+def _prepare(rgb: np.ndarray) -> np.ndarray:
+    """Evens out shadows and levels the page, so table rows line up and narrow columns survive."""
+    h, w = rgb.shape[:2]
+    grey = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+    small = cv2.resize(grey, None, fx=0.25, fy=0.25, interpolation=cv2.INTER_AREA)
+    paper = cv2.GaussianBlur(cv2.morphologyEx(small, cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8)), (0, 0), 15)
+    # Only real shading is corrected; an evenly lit page is left exactly as it came.
+    if np.percentile(paper, 5) < 0.85 * np.percentile(paper, 95):
+        rgb = cv2.divide(rgb, cv2.cvtColor(cv2.resize(paper, (w, h)), cv2.COLOR_GRAY2RGB), scale=255)
+        grey = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+    angle = _tilt(grey)
+    return _rotate(rgb, angle) if abs(angle) >= 0.2 else rgb
+
+
+def _tilt(grey: np.ndarray) -> float:
+    """The small rotation at which rows of text and the gaps between them are most distinct."""
+    scale = 800 / max(grey.shape)
+    ink = cv2.adaptiveThreshold(
+        cv2.resize(grey, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA),
+        255,
+        cv2.ADAPTIVE_THRESH_MEAN_C,
+        cv2.THRESH_BINARY_INV,
+        31,
+        12,
+    )
+
+    def contrast(angle: float) -> float:
+        rows = _rotate(ink, angle, 0).sum(1, dtype=np.float64)
+        return float(((rows[1:] - rows[:-1]) ** 2).sum())
+
+    # Zero must be clearly beaten: a page with little text has no reliable tilt.
+    coarse = max(np.arange(-6, 6.01, 0.5), key=contrast)
+    best = float(max(np.arange(coarse - 0.5, coarse + 0.51, 0.1), key=contrast))
+    return best if contrast(best) > 1.1 * contrast(0.0) else 0.0
+
+
+def _rotate(a: np.ndarray, angle: float, fill: int = 255) -> np.ndarray:
+    h, w = a.shape[:2]
+    m = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1.0)
+    return cv2.warpAffine(a, m, (w, h), flags=cv2.INTER_CUBIC if fill else cv2.INTER_LINEAR, borderValue=(fill,) * 3)
+
+
 def _tesseract(grey: np.ndarray) -> tuple[list[Word], float]:
     cfg = settings()
     try:
         data = pytesseract.image_to_data(
-            Image.fromarray(grey), lang=cfg.ocr_languages, config="--oem 1 --psm 3",
-            output_type=pytesseract.Output.DICT, timeout=90,
+            Image.fromarray(grey),
+            lang=cfg.ocr_languages,
+            config="--oem 1 --psm 6",
+            output_type=pytesseract.Output.DICT,
+            timeout=90,
         )
     except RuntimeError as e:
         raise PermanentError("OCR took too long on this page.") from e
@@ -132,7 +178,8 @@ def _neural(rgb: np.ndarray, turned: bool = False) -> tuple[np.ndarray, list[Wor
 
     words, weight, total = [], 0, 0.0
     for quad, (_, text, conf) in zip(quads, found):
-        text, conf = clean(text).strip(), float(conf)
+        # It often puts a space beside the thousands mark: "28 ,000".
+        text, conf = re.sub(r"(?<=\d)(?: ([.,]) ?|([.,]) )(?=\d{3}(?!\d))", r"\1\2", clean(text).strip()), float(conf)
         if not text:
             continue
         x0, x1 = quad[:, 0].min() / w, quad[:, 0].max() / w

@@ -1,16 +1,20 @@
 """Line items: tables with headings first, then heading-less receipt rows."""
+
 import re
 from dataclasses import dataclass
 from decimal import Decimal
 
 from ..ingest.layout import Segment, Word
 from . import labels as L
+from .dates import find_date
 from .find import Lines, Money, box_of, conf_of, flat, tidy
 from .model import Item
 from .numbers import parse_amount
 
 NUMERIC_ROLES = ("qty", "price", "amount", "gross", "tax", "discount")
-_NUMBER_WORD = re.compile(r"^[(\-–−]?(?:[$€£¥₹₩₺₫฿₱৳₽₦]|Rp\.?|RM|Rs\.?|US\$)?[-–−]?\d[\d.,']*(?:[€£)%x×-]|/-)?$|^[.,]\d{2}$")
+_NUMBER_WORD = re.compile(
+    r"^[(\-–−]?(?:[$€£¥₹₩₺₫฿₱৳₽₦]|Rp\.?|RM|Rs\.?|US\$)?[-–−]?\d[\d.,']*(?:[€£)%x×-]|/-)?$|^[.,]\d{2}$"
+)
 _SIGN_WORD = re.compile(r"^(?:[$€£¥₹₩₺₫฿₱৳₽₦]|Rp\.?|RM|Rs\.?|US\$|[A-Z]{3})$")
 
 
@@ -36,13 +40,13 @@ def headings(line: list[Segment]) -> list[Column]:
     found: list[Column] = []
     for role, pattern in L.COLUMNS:
         for m in pattern.finditer(text):
-            if any(taken[m.start():m.end()]):
+            if any(taken[m.start() : m.end()]):
                 continue
             inside = [w for a, b, w in spans if a < m.end() and b > m.start()]
             # A phrase must not straddle two columns.
             if not inside or any(q.x0 - p.x1 > 0.04 for p, q in zip(inside, inside[1:])):
                 continue
-            taken[m.start():m.end()] = [True] * (m.end() - m.start())
+            taken[m.start() : m.end()] = [True] * (m.end() - m.start())
             x0, _, x1, _ = box_of(inside)
             found.append(Column(role, x0, x1))
     found.sort(key=lambda c: c.x0)
@@ -52,8 +56,11 @@ def headings(line: list[Segment]) -> list[Column]:
 def _is_heading(cols: list[Column], line: list[Segment]) -> bool:
     roles = {c.role for c in cols}
     digits = sum(ch.isdigit() for ch in flat(line))
-    return digits <= 2 and len(roles & {"qty", "price", "amount", "gross", "description"}) >= 2 and bool(
-        roles & {"price", "amount", "gross"})
+    return (
+        digits <= 2
+        and len(roles & {"qty", "price", "amount", "gross", "description"}) >= 2
+        and bool(roles & {"price", "amount", "gross"})
+    )
 
 
 def find_heading(lines: Lines) -> tuple[int, list[Column]] | None:
@@ -100,9 +107,11 @@ def _joins(left: Word, right: Word) -> bool:
 
 def _role_at(cols: list[Column], hit: Money) -> str:
     """Nearest heading, measured edge to edge so wide numbers under short headings still land."""
+
     def distance(c: Column) -> float:
         gap = max(c.x0 - hit.box[2], hit.box[0] - c.x1, 0.0)
         return gap + 0.2 * min(abs(c.mid - hit.mid), abs(c.x1 - hit.box[2]), abs(c.x0 - hit.box[0]))
+
     return min(cols, key=distance).role
 
 
@@ -126,7 +135,7 @@ def _table_rows(lines: Lines, start: int, cols: list[Column], decimal: str | Non
     height = max(lines[start][0].y1 - lines[start][0].y0, 0.005)
     last_y, last_page = lines[start][0].y1, lines[start][0].page
     ended = False
-    for line in lines[start + 1:]:
+    for line in lines[start + 1 :]:
         text, page = flat(line), line[0].page
         again = headings(line)
         if _is_heading(again, line) and {c.role for c in again} & {"description", "qty"}:
@@ -137,7 +146,9 @@ def _table_rows(lines: Lines, start: int, cols: list[Column], decimal: str | Non
         if ended:
             continue
         # "Size 4Y, 2 pack" inside a description is not a column value.
-        hits = [h for h in number_words(line, decimal) if not desc or not desc.x0 - 0.02 <= h.box[0] < after_desc - 0.03]
+        hits = [
+            h for h in number_words(line, decimal) if not desc or not desc.x0 - 0.02 <= h.box[0] < after_desc - 0.03
+        ]
         row = _assign(cols, hits)
         has_amount = row.get("amount") is not None or row.get("gross") is not None
         if L.END_OF_ITEMS.match(text) and (hits or not items or len(text) < 40):
@@ -201,7 +212,9 @@ _LEAD_QTY = re.compile(r"^(\d{1,3})(?:\s*[x×]?\s+(?=\D)|(?=[A-Z]{3}))")
 
 def _plain_rows(lines: Lines, decimal: str | None) -> list[Item]:
     """Receipts: a name on the left and a price on the right, sometimes split over two lines."""
-    stop = next((i for i, line in enumerate(lines) if L.END_OF_ITEMS.match(flat(line)) and number_words(line, decimal)), None)
+    stop = next(
+        (i for i, line in enumerate(lines) if L.END_OF_ITEMS.match(flat(line)) and number_words(line, decimal)), None
+    )
     if stop is None:
         return []
     items: list[Item] = []
@@ -211,7 +224,12 @@ def _plain_rows(lines: Lines, decimal: str | None) -> list[Item]:
         hits = number_words(line, decimal)
         right = hits[-1] if hits and hits[-1].box[2] > 0.6 else None
         letters = re.sub(r"[^A-Za-z]", "", _MULTIPLY.sub(" ", text))
-        is_meta = L.DATE.match(text) or L.NUMBER.search(text) or re.search(r"\d{1,2}[:/]\d{2}|\btel\b|\bphone\b|@\w+\.", text, re.I)
+        is_meta = (
+            L.DATE.match(text)
+            or find_date(text)
+            or L.NUMBER.search(text)
+            or re.search(r"\d{1,2}[:/]\d{2}|\btel\b|\bphone\b|@\w+\.", text, re.I)
+        )
         if is_meta:
             name = None
             continue
