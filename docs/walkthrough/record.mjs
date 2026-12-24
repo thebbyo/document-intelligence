@@ -75,7 +75,7 @@ await say("The same invoice was filed twice in one 13-page PDF. That would be pa
 
 await nav("Review");
 await click("text=INV-2026-0203", 1.2);
-await point(field("Total"));
+await point(field("Supplier"));
 await say("Spreadsheets work the same way: the value points to its cell", 3.4);
 
 await nav("Cross-check");

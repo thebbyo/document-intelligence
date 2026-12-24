@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: docker compose -f docker-compose.test.yml build
       - name: Lint
         run: docker run --rm -v "$PWD:/repo" -w /repo/backend --user root docintel-test-tests sh -c "ruff check . ../eval && ruff format --check . ../eval"
@@ -24,8 +24,8 @@ jobs:
     timeout-minutes: 10
     defaults: { run: { working-directory: frontend } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
       - run: npm ci
       - run: npm test
@@ -37,7 +37,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: docker compose up -d --build --wait --wait-timeout 180
       - name: Process every sample file
         run: python3 eval/smoke.py http://localhost:8000 frontend/public/samples

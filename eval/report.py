@@ -117,7 +117,7 @@ def main(folder: Path, out: Path) -> None:
             table=table(
                 ["Extractor", "Receipts", "Subtotal", "Tax", "Total", "All fields", "Extra values", "Time per receipt"],
                 rows,
-            )
+            ),
         )
     out.write_text(
         TEXT.format(
