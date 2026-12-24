@@ -53,11 +53,16 @@ def give_up(conn: Connection, job: dict, error: str) -> None:
 
 
 def abandoned(conn: Connection, worker: str | None = None) -> list[dict]:
-    """Jobs whose worker died: those held by a named worker, or any with an expired lease."""
-    where, args = ("worker = %s", (worker,)) if worker else ("lease_until < now()", ())
+    """Jobs whose worker died: those held by one worker, by a whole crew ("host-1-"), or any with an expired lease."""
+    if worker is None:
+        held = "lease_until < now()"
+    elif worker.endswith("-"):
+        held = "starts_with(worker, %(worker)s)"
+    else:
+        held = "worker = %(worker)s"
     return conn.execute(
-        f"SELECT * FROM jobs WHERE status = 'running' AND {where} FOR UPDATE SKIP LOCKED", args
-    ).fetchall()  # noqa: S608
+        f"SELECT * FROM jobs WHERE status = 'running' AND {held} FOR UPDATE SKIP LOCKED", {"worker": worker}
+    ).fetchall()
 
 
 def active(conn: Connection, document_id) -> int:

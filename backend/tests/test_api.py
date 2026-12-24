@@ -234,6 +234,11 @@ def test_cross_check_pdf_against_excel(send, client):
     assert [d["field"] for d in wrong["differences"]] == ["total"]
     typo = next(r for r in run["rows"] if r["left"] and r["left"]["invoice_number"] == truths[2].invoice_number)
     assert typo["how"] == "amount_date_supplier" and typo["differences"][0]["field"] == "invoice_number"
+    # The second pair differs by 100, one invoice is only on each side, and currencies stay apart.
+    for t in run["summary"]["totals"]:
+        a, b = (sum(x.total for x in side if x.currency == t["currency"]) for side in (truths, listed))
+        assert (Decimal(t["left"]), Decimal(t["right"]), Decimal(t["gap"])) == (a, b, a - b)
+    assert len(run["summary"]["totals"]) == len({x.currency for x in truths + listed}) == 2
     rows = list(csv.reader(io.StringIO(client.get(f"/api/reconciliations/{run['id']}/export.csv").text)))
     assert len(rows) == 1 + len(run["rows"])
 

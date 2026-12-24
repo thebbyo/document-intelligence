@@ -177,8 +177,12 @@ def _save_pages(conn: Connection, document_id, pages: list[Page]) -> None:
 
 
 def _pages_progress(conn: Connection, document_id) -> None:
-    """Counts saved pages under a row lock, so exactly one chunk sees itself as the last."""
-    doc = conn.execute("SELECT * FROM documents WHERE id = %s FOR UPDATE", (document_id,)).fetchone()
+    """Counts saved pages under a row lock, so exactly one chunk sees itself as the last.
+
+    NO KEY matters: inserting a page already holds a shared key lock on the document through its foreign key.
+    Two chunks that both held it and both asked for a full lock would wait for each other forever.
+    """
+    doc = conn.execute("SELECT * FROM documents WHERE id = %s FOR NO KEY UPDATE", (document_id,)).fetchone()
     seen = conn.execute(
         "SELECT count(*) AS n, count(*) FILTER (WHERE method = 'failed') AS bad FROM pages WHERE document_id = %s",
         (document_id,),
@@ -279,6 +283,7 @@ def embed_records(job: dict) -> None:
         ).fetchall()
     vectors = embed.embed([r["search_text"] for r in rows])
     with tx() as conn, conn.cursor() as cur:
+        lock_records(conn)
         cur.executemany(
             "UPDATE records SET embedding = %s WHERE id = %s AND version = %s",
             [(v, r["id"], r["version"]) for r, v in zip(rows, vectors)],
@@ -408,7 +413,7 @@ def _complete(conn: Connection, job: dict) -> None:
 
 
 def _settle(conn: Connection, document_id) -> None:
-    doc = conn.execute("SELECT * FROM documents WHERE id = %s FOR UPDATE", (document_id,)).fetchone()
+    doc = conn.execute("SELECT * FROM documents WHERE id = %s FOR NO KEY UPDATE", (document_id,)).fetchone()
     if doc is None or doc["status"] != "processing" or jobs.active(conn, document_id):
         return
     status = "completed_with_errors" if doc["pages_failed"] else "completed"

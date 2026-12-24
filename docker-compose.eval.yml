@@ -1,0 +1,19 @@
+# Measures the system on labelled documents, in a stack of its own that never touches your data:
+#   docker compose -p docintel-eval -f docker-compose.yml -f docker-compose.eval.yml run --build --rm eval
+#   docker compose -p docintel-eval -f docker-compose.yml -f docker-compose.eval.yml down -v
+services:
+  api:
+    ports: !reset []
+    environment: { RATE_LIMIT_PER_MINUTE: "100000" }
+  eval:
+    build: { context: ., target: dev }
+    command: ["python", "/eval/run.py"]
+    user: "${UID:-1000}"
+    environment: { PYTHONPATH: "/app:/eval", HOME: /tmp }
+    volumes:
+      - ${EVAL_DATA:-./.eval-data}:/eval-data
+      - ./docs/evaluation:/out
+      - ./eval:/eval:ro
+    depends_on:
+      api: { condition: service_healthy }
+      worker: { condition: service_started }

@@ -81,3 +81,5 @@ progress::-webkit-progress-bar { background: var(--desk); } progress::-webkit-pr
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
 input[type="checkbox"] { width: 18px; height: 18px; min-height: 0; padding: 0; margin: 0 6px 0 0; accent-color: var(--ink, #17191c); }
+.totals { width: auto; min-width: min(100%, 520px); margin-block: 4px 16px; }
+td:first-child:has(> a.main) { min-width: 150px; }

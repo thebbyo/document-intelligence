@@ -5,6 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
+from psycopg.errors import DeadlockDetected
 
 from .. import jobs, storage
 from ..config import settings
@@ -13,7 +14,7 @@ from ..errors import UnsupportedFile
 from ..ingest import pdf
 from ..ingest.sniff import sniff
 from ..security import actor
-from ..store import log_event, mark_copy
+from ..store import lock_records, log_event, mark_copy
 from .schemas import DocumentPatch, PasteIn, ReprocessIn
 
 router = APIRouter(prefix="/api/documents", tags=["documents"])
@@ -197,7 +198,7 @@ def original(who: Actor, document_id: UUID):
 @router.post("/{document_id}/reprocess", status_code=202)
 def reprocess(who: Actor, document_id: UUID, body: ReprocessIn | None = None) -> dict:
     with tx() as conn:
-        doc = conn.execute("SELECT * FROM documents WHERE id = %s FOR UPDATE", (document_id,)).fetchone()
+        doc = conn.execute("SELECT * FROM documents WHERE id = %s FOR NO KEY UPDATE", (document_id,)).fetchone()
         if doc is None:
             raise HTTPException(404, "Document not found.")
         if doc["status"] in ("queued", "processing"):
@@ -224,8 +225,15 @@ def reprocess(who: Actor, document_id: UUID, body: ReprocessIn | None = None) ->
 
 @router.delete("/{document_id}", status_code=204)
 def delete(who: Actor, document_id: UUID) -> None:
-    with tx() as conn:
-        row = conn.execute("DELETE FROM documents WHERE id = %s RETURNING sha256", (document_id,)).fetchone()
+    for attempt in range(3):
+        try:
+            with tx() as conn:
+                lock_records(conn)
+                row = conn.execute("DELETE FROM documents WHERE id = %s RETURNING sha256", (document_id,)).fetchone()
+            break
+        except DeadlockDetected:  # a worker was saving pages of this very file; it has now finished or given way
+            if attempt == 2:
+                raise HTTPException(409, "This document is busy. Try again in a moment.") from None
     if row is None:
         raise HTTPException(404, "Document not found.")
     storage.delete(row["sha256"])

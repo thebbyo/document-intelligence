@@ -16,7 +16,7 @@ export function Viewer({ doc, page, setPage, evidence, active }: Props) {
     <section className="viewer" aria-label="Original document">
       <div className="viewer-bar">
         <button onClick={() => setPage(page - 1)} disabled={page <= 1} aria-label="Previous page">‹</button>
-        <label className="inline">{picture ? "Page" : "Sheet"}
+        <label className="inline">{picture || doc.kind === "text" ? "Page" : "Sheet"}
           <input type="number" min={1} max={doc.page_count} value={page}
             onChange={(e) => { const n = Number(e.target.value); if (n >= 1 && n <= doc.page_count) setPage(n); }} />
         </label>

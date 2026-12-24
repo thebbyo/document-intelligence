@@ -39,11 +39,18 @@ def reconcile(left: list[dict], right: list[dict]) -> tuple[dict, list[dict]]:
     order = {"mismatch": 0, "missing_right": 1, "missing_left": 2, "match": 3}
     rows.sort(key=lambda r: (order[r["status"]], (r["left"] or r["right"])["invoice_number"] or ""))
     summary = {s: sum(r["status"] == s for r in rows) for s in order}
-    summary["left_total"], summary["right_total"] = (
-        str(sum((r["total"] or 0 for r in side), Decimal(0))) for side in (left, right)
-    )
+    summary["totals"] = _totals(left, right)
     summary["left_count"], summary["right_count"] = len(left), len(right)
     return summary, rows
+
+
+def _totals(left: list[dict], right: list[dict]) -> list[dict]:
+    """One line per currency: pounds and dollars are never added together."""
+    sums: dict[str, list[Decimal]] = {}
+    for side, records in enumerate((left, right)):
+        for r in records:
+            sums.setdefault(r["currency"] or "unknown", [Decimal(0), Decimal(0)])[side] += r["total"] or 0
+    return [{"currency": c, "left": str(a), "right": str(b), "gap": str(a - b)} for c, (a, b) in sorted(sums.items())]
 
 
 def _by_number(r: dict):

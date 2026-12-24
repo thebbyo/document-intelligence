@@ -32,7 +32,7 @@ export interface Side extends Record<Field, string | null> { id: string; documen
 export interface CrossCheck {
   id: string; created_at: string;
   summary: Record<"match" | "mismatch" | "missing_right" | "missing_left" | "left_count" | "right_count", number> &
-    { left_total: string; right_total: string; left_files: string[]; right_files: string[] };
+    { totals: { currency: string; left: string; right: string; gap: string }[]; left_files: string[]; right_files: string[] };
   rows: { status: "match" | "mismatch" | "missing_right" | "missing_left"; how: string | null; left: Side | null; right: Side | null;
     differences: { field: string; left: string | null; right: string | null }[]; unchecked?: string[] }[];
 }

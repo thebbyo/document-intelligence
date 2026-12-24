@@ -1,6 +1,8 @@
 """The queue and the document lifecycle, including the ways a worker can fail."""
 
 import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
 import samples as S
@@ -8,6 +10,7 @@ from app import jobs, pipeline, worker
 from app.db import migrate, tx
 from app.errors import PermanentError
 from app.extract import llm
+from app.ingest.layout import Page, words_from_text
 
 
 def new_document(conn, name="a.pdf"):
@@ -206,3 +209,59 @@ def test_bad_ai_credentials_are_not_retried(send, client, config, monkeypatch):
     config(ai_provider="openai")
     send({"unsure.txt": UNSURE})
     assert len(calls) == 1
+
+
+def test_many_workers_on_one_file_do_not_block_each_other(send, client, monkeypatch):
+    """Chunks of one document finish at the same moment and all update its progress."""
+
+    def quick(path, sha256, first, last):  # PDFium allows one thread per process; real workers are processes
+        for no in range(first, last + 1):
+            words, width, height = words_from_text(f"Acme Ltd\nInvoice No: Q-{no}\nTotal: GBP {no}.00")
+            yield pipeline._timed(Page(no, "digital", width, height, words), time.monotonic())
+
+    monkeypatch.setattr(pipeline, "_pdf_pages", quick)
+    doc = send({"bundle.pdf": S.pdf(*[S.make(700 + n, lines=2) for n in range(160)])}, process=False)["bundle.pdf"]
+
+    def worker(name):
+        idle = 0
+        while idle < 20:
+            with tx() as conn:
+                job = jobs.claim(conn, name)
+            if job:
+                pipeline.run(job)
+            else:
+                time.sleep(0.05)
+            idle = 0 if job else idle + 1
+
+    with ThreadPoolExecutor(8) as crew:
+        list(crew.map(worker, [f"w{n}" for n in range(8)]))
+    with tx() as conn:
+        tried = conn.execute("SELECT max(attempts) AS n, array_agg(DISTINCT error) AS errors FROM jobs").fetchone()
+    assert tried["n"] == 1, tried["errors"]
+    got = client.get(f"/api/documents/{doc['id']}").json()
+    assert (got["status"], got["pages_done"], got["records"]) == ("completed", 160, 160)
+
+
+def test_only_the_dead_workers_jobs_are_returned(db):
+    with tx() as conn:
+        doc = new_document(conn)
+        for _ in range(4):
+            jobs.enqueue(conn, doc, "pages")
+        for name in ("host-1-1", "host-1-10", "host-2-1", "other-1-1"):
+            jobs.claim(conn, name)
+        held = lambda w: {j["worker"] for j in jobs.abandoned(conn, w)}  # noqa: E731
+        assert held("host-1-1") == {"host-1-1"}
+        assert held("host-1-") == {"host-1-1", "host-1-10"}
+        assert held(None) == set()
+
+
+def test_supervisor_survives_a_failed_recovery(db, monkeypatch):
+    with tx() as conn:
+        jobs.enqueue(conn, new_document(conn), "pages")
+        jobs.claim(conn, "dead")
+
+    def broken(*_):
+        raise RuntimeError("database hiccup")
+
+    monkeypatch.setattr(worker, "failed", broken)
+    assert worker.recover("dead") == 0

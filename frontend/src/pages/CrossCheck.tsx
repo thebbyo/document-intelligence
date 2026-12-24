@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { api, type CrossCheck, type Doc, type Side } from "../api";
+import { api, MONEY, type CrossCheck, type Doc, type Side } from "../api";
 import { LABEL, money } from "../format";
 import { Notice } from "../ui";
 
@@ -62,11 +62,15 @@ function Result({ run }: { run: CrossCheck }) {
   const [only, setOnly] = useState<Status | "">("");
   const problems = s.mismatch + s.missing_left + s.missing_right;
   const list = rows.filter((r) => (only ? r.status === only : true));
-  const gap = (Number(s.left_total) - Number(s.right_total)).toFixed(2);
+  const text = (field: string, v: string | null) => (MONEY.has(field) ? money(v) : v) || "empty";
   return (
     <>
       <p className="verdict">{problems ? <><b>{problems} of {rows.length}</b> invoices do not agree.</> : <>All <b>{rows.length}</b> invoices agree.</>}</p>
-      <p>A is {s.left_files.join(", ")} ({s.left_count} invoices, {money(s.left_total)}). B is {s.right_files.join(", ")} ({s.right_count} invoices, {money(s.right_total)}). The totals differ by {money(gap)}.</p>
+      <p>A is {s.left_files.join(", ")} ({s.left_count} invoices). B is {s.right_files.join(", ")} ({s.right_count} invoices).</p>
+      <table className="totals">
+        <thead><tr><th>Currency</th><th className="num">Total in A</th><th className="num">Total in B</th><th className="num">Difference</th></tr></thead>
+        <tbody>{s.totals.map((t) => <tr key={t.currency}><td>{t.currency}</td><td className="num">{money(t.left)}</td><td className="num">{money(t.right)}</td><td className="num"><b>{money(t.gap)}</b></td></tr>)}</tbody>
+      </table>
       <div className="bar">
         <div className="filters" role="group" aria-label="Filter results">
           <button aria-pressed={!only} onClick={() => setOnly("")}>All <span>{rows.length}</span></button>
@@ -80,7 +84,7 @@ function Result({ run }: { run: CrossCheck }) {
           <tr key={n}>
             <td className="nowrap"><span className={`tag ${r.status === "match" ? "valid" : r.status === "mismatch" ? "failed" : "needs_review"}`}>{STATUS[r.status]}</span></td>
             <td><Entry of={r.left} /></td><td><Entry of={r.right} /></td>
-            <td>{r.differences.map((d) => <div key={d.field}>{LABEL[d.field]}: <b>{d.left ?? "empty"}</b> in A, <b>{d.right ?? "empty"}</b> in B</div>)}
+            <td>{r.differences.map((d) => <div key={d.field}>{LABEL[d.field]}: <b>{text(d.field, d.left)}</b> in A, <b>{text(d.field, d.right)}</b> in B</div>)}
               {r.status === "match" && !!r.unchecked?.length && <small>Not in both files: {r.unchecked.map((u) => LABEL[u]?.toLowerCase()).join(", ")}</small>}</td>
           </tr>
         ))}</tbody>

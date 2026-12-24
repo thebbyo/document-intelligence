@@ -11,3 +11,4 @@ eval/.cache/
 *.log
 .superpowers/
 test-results/
+.eval-data/

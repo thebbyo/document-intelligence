@@ -44,11 +44,16 @@ def work(name: str) -> None:
 
 
 def recover(worker: str | None = None, reason: str = "The worker stopped responding.") -> int:
-    with tx() as conn:
-        lost = jobs.abandoned(conn, worker)
-        for job in lost:
-            failed(conn, job, reason)
-    return len(lost)
+    """Returns the jobs of dead workers to the queue. It must never bring the supervisor down with it."""
+    try:
+        with tx() as conn:
+            lost = jobs.abandoned(conn, worker)
+            for job in lost:
+                failed(conn, job, reason)
+        return len(lost)
+    except Exception:
+        log.exception("could not return the jobs of %s; their lease will expire", worker or "expired workers")
+        return 0
 
 
 def main() -> None:
@@ -61,6 +66,8 @@ def main() -> None:
         signal.signal(sig, lambda *_: stopping.append(True))
     host, serial = socket.gethostname(), 0
     crew: dict[str, mp.Process] = {}
+    # A container restarts with the same host name and process id, so what its former self left running is known.
+    recover(f"{host}-{os.getpid()}-", "The worker was restarted.")
     log.info("starting %d worker processes", settings().worker_processes)
     checked = 0.0
     while not stopping:

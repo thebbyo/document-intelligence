@@ -6,3 +6,4 @@ data
 eval/.cache
 docs
 .env
+.eval-data
