@@ -111,6 +111,7 @@ def main(folder: Path, out: Path) -> None:
         missed = small["wrong_fields_not_flagged"]
         ai = AI.format(
             extra=small["invented"],
+            slower=round(small["seconds_wall"] / extra[0][1]["seconds_wall"]),
             silent="Every one of those records was sent to review."
             if not missed
             else f"{missed} wrong or missing fields were on records not sent to review.",
@@ -199,14 +200,14 @@ The first 20 test receipts, with the rules alone and with a small free model (Qw
 
 {table}
 
-It helps, mostly with totals, at about twelve times the processing time (and with 2 worker
+It helps, mostly with totals, at about {slower} times the processing time (and with 2 worker
 processes instead of 4). Twenty receipts are few, so read this as a
 direction and not a precise gain.
 
 Text that is not on the page is always dropped. That does not stop the model from putting a number that *is* on the page in
 the wrong field, and this small model did so {extra} times ("Extra values"). {silent}
 
-The Claude integration has unit tests with recorded replies, but it has **not been measured here** because no API key was available.
+The Claude integration is tested through the real SDK against a stand-in server, but it has **not been measured here** because no API key was available.
 """
 
 TEXT = """# Evaluation report

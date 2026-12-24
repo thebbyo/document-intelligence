@@ -1,6 +1,5 @@
 """Language model extraction. The model only copies text; this code decides what to believe."""
 
-import json
 import logging
 from decimal import Decimal
 from functools import lru_cache
@@ -67,13 +66,15 @@ def _anthropic(document: str) -> Reply:
     import anthropic
 
     try:
-        reply = _anthropic_client().messages.parse(
+        reply = _anthropic_client().messages.create(
             model=settings().ai_model,
             max_tokens=16000,
-            output_config={"effort": "low"},
+            output_config={
+                "effort": "low",
+                "format": {"type": "json_schema", "schema": anthropic.transform_schema(Reply)},
+            },
             system=[{"type": "text", "text": PROMPT, "cache_control": {"type": "ephemeral"}}],
             messages=[{"role": "user", "content": document}],
-            output_format=Reply,
         )
     except (
         anthropic.AuthenticationError,
@@ -86,13 +87,15 @@ def _anthropic(document: str) -> Reply:
         ) from e
     except (anthropic.APIStatusError, anthropic.APIConnectionError) as e:
         raise ModelUnavailable(type(e).__name__) from e
-    except (ValidationError, json.JSONDecodeError) as e:
-        raise ModelUnavailable("The AI reply was cut short or malformed.") from e
+    # Why it stopped comes first: a refusal or a reply cut short can hold half a JSON document.
     if reply.stop_reason == "refusal":
         raise PermanentError("The AI provider declined to read this document.")
-    if reply.stop_reason != "end_turn" or reply.parsed_output is None:
+    if reply.stop_reason != "end_turn":
         raise ModelUnavailable(f"The AI reply was incomplete ({reply.stop_reason}).")
-    return reply.parsed_output
+    try:
+        return Reply.model_validate_json("".join(b.text for b in reply.content if b.type == "text"))
+    except ValidationError as e:
+        raise ModelUnavailable("The AI reply was malformed.") from e
 
 
 def _openai(document: str) -> Reply:

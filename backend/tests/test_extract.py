@@ -1,15 +1,19 @@
 """Field extraction, bundle splitting and the AI path, which must never add a value the page lacks."""
 
+import json
 import tempfile
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
+import anthropic
+import httpx2  # the HTTP package the Anthropic SDK is built on
 import pytest
 
 import samples as S
 import score
+from app.errors import PermanentError
 from app.extract import llm, rules, segment
 from app.extract.model import FIELDS, Extraction
 from app.ingest import pdf
@@ -230,10 +234,64 @@ def test_document_cannot_close_its_own_tag(config, monkeypatch):
     assert seen["doc"].count("</document>") == 1
 
 
+def claude_answers(monkeypatch, status=200, stop="end_turn", text=None):
+    """The real SDK, talking to a server that gives one recorded kind of answer."""
+    sent = []
+
+    def server(request):
+        sent.append(json.loads(request.content))
+        if status != 200:
+            return httpx2.Response(status, json={"type": "error", "error": {"type": "api_error", "message": "no"}})
+        body = text if text is not None else reply(total="12.00").model_dump_json()
+        message = {
+            "id": "msg_1",
+            "type": "message",
+            "role": "assistant",
+            "model": "claude-opus-5-6",
+            "stop_sequence": None,
+        }
+        usage = {"input_tokens": 1, "output_tokens": 1}
+        content = [{"type": "thinking", "thinking": "", "signature": "x"}, {"type": "text", "text": body}]
+        return httpx2.Response(200, json={**message, "stop_reason": stop, "usage": usage, "content": content})
+
+    http = httpx2.Client(transport=httpx2.MockTransport(server))
+    client = anthropic.Anthropic(api_key="test", http_client=http, max_retries=0)
+    monkeypatch.setattr(llm, "_anthropic_client", lambda: client)
+    return sent
+
+
+def test_claude_request_and_reply(config, monkeypatch):
+    config(ai_provider="anthropic", ai_model="claude-opus-5-6")
+    sent = claude_answers(monkeypatch)
+    assert llm.ask(PAGE).total == "12.00"
+    body = sent[0]
+    assert body["model"] == "claude-opus-5-6" and body["system"][0]["text"] == llm.PROMPT
+    assert body["output_config"]["effort"] == "low" and body["output_config"]["format"]["type"] == "json_schema"
+    assert body["messages"][0]["content"].startswith("<document>\nAcme Ltd")
+
+
+@pytest.mark.parametrize(
+    "answer, error",
+    [
+        ({"status": 401}, PermanentError),
+        ({"status": 404}, PermanentError),
+        ({"stop": "refusal", "text": '{"invoice_number": "A'}, PermanentError),
+        ({"status": 429}, llm.ModelUnavailable),
+        ({"status": 529}, llm.ModelUnavailable),
+        ({"stop": "max_tokens", "text": '{"invoice_number": "A'}, llm.ModelUnavailable),
+        ({"text": "not JSON"}, llm.ModelUnavailable),
+        ({"stop": "schema_enforcement_failed"}, llm.ModelUnavailable),
+    ],
+)
+def test_claude_errors(config, monkeypatch, answer, error):
+    config(ai_provider="anthropic")
+    claude_answers(monkeypatch, **answer)
+    with pytest.raises(error):
+        llm.ask(PAGE)
+
+
 def test_openai_format_errors(config, monkeypatch):
     import httpx
-
-    from app.errors import PermanentError
 
     config(ai_provider="openai", ai_model="m")
 

@@ -44,7 +44,7 @@ From the [evaluation report](docs/EVALUATION.md), which also covers what does no
 | Public invoice images, held-out test set | 99.0% of fields right |
 | Photos of real till receipts, held-out test set | **61.7%** of fields right, every one sent to review |
 | Planted faults caught | 90 of 90 |
-| 1,000-page PDF | 28 seconds on 4 worker processes, no GPU |
+| 1,000-page PDF | 33 seconds on 4 worker processes, no GPU |
 
 ## The one idea behind it
 

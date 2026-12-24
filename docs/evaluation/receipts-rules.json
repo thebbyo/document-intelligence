@@ -42,9 +42,9 @@
      "invented": 0
     }
    },
-   "seconds_wall": 32.1,
-   "page_ms_median": 5260,
-   "page_ms_p95": 10048,
+   "seconds_wall": 29.0,
+   "page_ms_median": 4708,
+   "page_ms_p95": 9324,
    "misses": [
     [
      "receipts-0.jpg",

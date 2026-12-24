@@ -15,8 +15,8 @@ Machine: 8 CPU threads, x86_64, no GPU, shared by the database, the API and 4 wo
 | Fields right, photos of real till receipts | 61.7% |
 | Wrong or missing fields that nobody was warned about | 2 of 90 (in 3,867 checked) |
 | Planted faults caught by validation | 90 of 90 |
-| 1,000-page PDF | 1,000 records in 27.8 s |
-| 100 scanned pages with OCR | 33.0 s (3.0 pages per second) |
+| 1,000-page PDF | 1,000 records in 33.3 s |
+| 100 scanned pages with OCR | 31.4 s (3.2 pages per second) |
 
 **What this means.** Digital PDFs, spreadsheets and clean scans of invoices can be trusted with light review. Photographed
 till receipts cannot yet: about four in ten fields are missing or wrong. They are all sent to a person, not passed off as good.
@@ -28,17 +28,17 @@ A missing value counts as wrong. Lines are matched by amount.
 
 | Documents | Files | Records | Fields right | Records with every field right | Lines found | Lines correct | Median per page |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Digital PDF | 60 | 60 | 100% | 100% | 100% | 100% | 3 ms |
-| Digital PDF, long | 8 | 8 | 100% | 100% | 100% | 100% | 9 ms |
+| Digital PDF | 60 | 60 | 100% | 100% | 100% | 100% | 4 ms |
+| Digital PDF, long | 8 | 8 | 100% | 100% | 100% | 100% | 14 ms |
 | Digital PDF, bundle | 1 | 120 | 100% | 100% | 100% | 100% | 3 ms |
-| Scanned PDF | 30 | 30 | 99.6% | 96.7% | 100% | 100% | 944 ms |
-| Phone photo (JPG) | 30 | 30 | 97.7% | 80.0% | 99.1% | 99.1% | 704 ms |
-| PNG and multi-page TIFF | 12 | 16 | 98.6% | 87.5% | 100% | 100% | 1,252 ms |
+| Scanned PDF | 30 | 30 | 99.6% | 96.7% | 100% | 100% | 891 ms |
+| Phone photo (JPG) | 30 | 30 | 97.7% | 80.0% | 99.1% | 99.1% | 667 ms |
+| PNG and multi-page TIFF | 12 | 16 | 98.6% | 87.5% | 100% | 100% | 1,250 ms |
 | XLSX, invoice form | 24 | 24 | 100% | 100% | 100% | 100% |  |
 | XLSX and XLS, register | 3 | 80 | 100% | 100% |  |  |  |
 | CSV, one row per line item | 2 | 40 | 100% | 100% | 100% | 100% |  |
-| Public invoices (images) | 26 | 26 | 99.0% | 92.3% | 97.2% | 97.2% | 1,202 ms |
-| Public receipts (photos) | 100 | 100 | 61.7% | 52.0% | 68.3% | 79.2% | 4,734 ms |
+| Public invoices (images) | 26 | 26 | 99.0% | 92.3% | 97.2% | 97.2% | 1,140 ms |
+| Public receipts (photos) | 100 | 100 | 61.7% | 52.0% | 68.3% | 79.2% | 4,268 ms |
 
 The two public invoice misses are both mistakes in the dataset's labels. Image 13 prints 157 929,37 where the label says
 1 579 929,37, and image 22 has a tax number as its supplier label. They are still counted as misses above.
@@ -111,8 +111,8 @@ Some correct records are also sent to review, mostly for dates such as 03/04/202
 
 | File | Size | Records found | Time | Pages per second |
 | --- | ---: | ---: | ---: | ---: |
-| Digital PDF, 1,000 invoices | 1.2 MB | 1000 of 1000 | 27.8 s | 36.0 |
-| Scanned PDF, 100 pages (OCR) | 19.2 MB | 100 of 100 | 33.0 s | 3.0 |
+| Digital PDF, 1,000 invoices | 1.2 MB | 1000 of 1000 | 33.3 s | 30.0 |
+| Scanned PDF, 100 pages (OCR) | 19.2 MB | 100 of 100 | 31.4 s | 3.2 |
 
 Records appear only when the whole file has been read, but other files are not held up: page chunks from different files take turns.
 OCR dominates the time and scales with worker processes and machines.
@@ -135,9 +135,9 @@ shares its wording with the goods. Picking at random would be right 1 time in 15
 
 | Search by | First result right | Right among first five | Median time |
 | --- | ---: | ---: | ---: |
-| Keyword | 0.0% | 0.0% | 7 ms |
-| Semantic | 73.3% | 54.7% | 16 ms |
-| Hybrid | 73.3% | 54.7% | 11 ms |
+| Keyword | 0.0% | 0.0% | 8 ms |
+| Semantic | 73.3% | 54.7% | 14 ms |
+| Hybrid | 73.3% | 54.7% | 10 ms |
 
 ## Does a language model help?
 
@@ -145,17 +145,17 @@ The first 20 test receipts, with the rules alone and with a small free model (Qw
 
 | Extractor | Receipts | Subtotal | Tax | Total | All fields | Extra values | Time per receipt |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Rules only, no AI model | 20 | 50.0% | 50.0% | 52.6% | 51.2% | 0 | 2 s |
-| Rules plus Qwen 2.5 3B (Ollama, CPU) | 20 | 57.1% | 50.0% | 68.4% | 61.0% | 4 | 25 s |
+| Rules only, no AI model | 20 | 50.0% | 50.0% | 52.6% | 51.2% | 0 | 1 s |
+| Rules plus Qwen 2.5 3B (Ollama, CPU) | 20 | 57.1% | 50.0% | 68.4% | 61.0% | 5 | 21 s |
 
-It helps, mostly with totals, at about twelve times the processing time (and with 2 worker
+It helps, mostly with totals, at about 15 times the processing time (and with 2 worker
 processes instead of 4). Twenty receipts are few, so read this as a
 direction and not a precise gain.
 
 Text that is not on the page is always dropped. That does not stop the model from putting a number that *is* on the page in
-the wrong field, and this small model did so 4 times ("Extra values"). Every one of those records was sent to review.
+the wrong field, and this small model did so 5 times ("Extra values"). Every one of those records was sent to review.
 
-The Claude integration has unit tests with recorded replies, but it has **not been measured here** because no API key was available.
+The Claude integration is tested through the real SDK against a stand-in server, but it has **not been measured here** because no API key was available.
 
 ## How the test was kept fair
 

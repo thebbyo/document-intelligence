@@ -18,24 +18,24 @@
    "records_found": 20,
    "fields_labelled": 41,
    "field_accuracy": 0.6098,
-   "records_all_fields_right": 0.45,
-   "invented": 4,
+   "records_all_fields_right": 0.4,
+   "invented": 5,
    "flagged": 20,
-   "wrong_fields": 20,
+   "wrong_fields": 21,
    "wrong_fields_not_flagged": 0,
    "fields": {
     "subtotal": {
      "n": 14,
      "right": 8,
-     "wrong": 3,
-     "missed": 3,
-     "invented": 3
+     "wrong": 5,
+     "missed": 1,
+     "invented": 4
     },
     "tax": {
      "n": 8,
      "right": 4,
-     "wrong": 3,
-     "missed": 1,
+     "wrong": 4,
+     "missed": 0,
      "invented": 0
     },
     "total": {
@@ -46,9 +46,9 @@
      "invented": 1
     }
    },
-   "seconds_wall": 505.5,
-   "page_ms_median": 3358,
-   "page_ms_p95": 7527,
+   "seconds_wall": 425.4,
+   "page_ms_median": 3233,
+   "page_ms_p95": 5926,
    "misses": [
     [
      "receipts-0.jpg",
@@ -74,7 +74,7 @@
     [
      "receipts-2.jpg",
      "subtotal",
-     null,
+     "100000.0000",
      "28000",
      true
     ],
@@ -121,6 +121,13 @@
      true
     ],
     [
+     "receipts-6.jpg",
+     "subtotal",
+     "46000.0000",
+     null,
+     true
+    ],
+    [
      "receipts-7.jpg",
      "tax",
      "16001.0000",
@@ -158,14 +165,14 @@
     [
      "receipts-13.jpg",
      "subtotal",
-     null,
+     "143.6360",
      "46636",
      true
     ],
     [
      "receipts-13.jpg",
      "tax",
-     null,
+     "10.0000",
      "4664",
      true
     ],
@@ -193,10 +200,10 @@
    ],
    "items": {
     "labelled": 39,
-    "read": 43,
+    "read": 42,
     "right_amount": 29,
     "recall": 0.7436,
-    "precision": 0.6744,
+    "precision": 0.6905,
     "quantity": null,
     "description_similarity": 0.9377
    }

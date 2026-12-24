@@ -91,9 +91,9 @@
      "invented": 0
     }
    },
-   "seconds_wall": 2.3,
-   "page_ms_median": 3,
-   "page_ms_p95": 7,
+   "seconds_wall": 3.4,
+   "page_ms_median": 4,
+   "page_ms_p95": 6,
    "misses": [],
    "items": {
     "labelled": 274,
@@ -192,9 +192,9 @@
      "invented": 0
     }
    },
-   "seconds_wall": 1.6,
-   "page_ms_median": 9,
-   "page_ms_p95": 23,
+   "seconds_wall": 1.9,
+   "page_ms_median": 14,
+   "page_ms_p95": 39,
    "misses": [],
    "items": {
     "labelled": 560,
@@ -293,9 +293,9 @@
      "invented": 0
     }
    },
-   "seconds_wall": 6.1,
+   "seconds_wall": 6.4,
    "page_ms_median": 3,
-   "page_ms_p95": 14,
+   "page_ms_p95": 9,
    "misses": [],
    "items": {
     "labelled": 470,
@@ -394,9 +394,9 @@
      "invented": 0
     }
    },
-   "seconds_wall": 8.1,
-   "page_ms_median": 944,
-   "page_ms_p95": 1034,
+   "seconds_wall": 9.0,
+   "page_ms_median": 891,
+   "page_ms_p95": 1030,
    "misses": [
     [
      "scan-28.pdf",
@@ -503,9 +503,9 @@
      "invented": 0
     }
    },
-   "seconds_wall": 6.1,
-   "page_ms_median": 704,
-   "page_ms_p95": 790,
+   "seconds_wall": 6.8,
+   "page_ms_median": 667,
+   "page_ms_p95": 763,
    "misses": [
     [
      "photo-3.jpg",
@@ -647,9 +647,9 @@
      "invented": 0
     }
    },
-   "seconds_wall": 6.1,
-   "page_ms_median": 1252,
-   "page_ms_p95": 1472,
+   "seconds_wall": 7.8,
+   "page_ms_median": 1250,
+   "page_ms_p95": 1383,
    "misses": [
     [
      "s-3.png",
@@ -749,7 +749,7 @@
      "invented": 0
     }
    },
-   "seconds_wall": 0.7,
+   "seconds_wall": 7.9,
    "page_ms_median": null,
    "page_ms_p95": null,
    "misses": [],
@@ -850,7 +850,7 @@
      "invented": 0
     }
    },
-   "seconds_wall": 1.9,
+   "seconds_wall": 1.6,
    "page_ms_median": null,
    "page_ms_p95": null,
    "misses": []
@@ -942,7 +942,7 @@
      "invented": 0
     }
    },
-   "seconds_wall": 1.9,
+   "seconds_wall": 1.6,
    "page_ms_median": null,
    "page_ms_p95": null,
    "misses": [],
@@ -1029,9 +1029,9 @@
      "invented": 0
     }
    },
-   "seconds_wall": 11.9,
-   "page_ms_median": 1202,
-   "page_ms_p95": 1366,
+   "seconds_wall": 8.5,
+   "page_ms_median": 1140,
+   "page_ms_p95": 1333,
    "misses": [
     [
      "invoices-13.jpg",
@@ -1096,9 +1096,9 @@
      "invented": 1
     }
    },
-   "seconds_wall": 163.2,
-   "page_ms_median": 4734,
-   "page_ms_p95": 14187,
+   "seconds_wall": 142.0,
+   "page_ms_median": 4268,
+   "page_ms_p95": 13494,
    "misses": [
     [
      "receipts-0.jpg",
@@ -1624,17 +1624,17 @@
   "keyword": {
    "first_result_right": 0.0,
    "right_in_first_five": 0.0,
-   "ms_median": 7
+   "ms_median": 8
   },
   "semantic": {
    "first_result_right": 0.7333,
    "right_in_first_five": 0.5467,
-   "ms_median": 16
+   "ms_median": 14
   },
   "hybrid": {
    "first_result_right": 0.7333,
    "right_in_first_five": 0.5467,
-   "ms_median": 11
+   "ms_median": 10
   }
  },
  "throughput": [
@@ -1645,8 +1645,8 @@
    "status": "completed",
    "records": 1000,
    "records_expected": 1000,
-   "seconds": 27.8,
-   "pages_per_second": 36.0
+   "seconds": 33.3,
+   "pages_per_second": 30.0
   },
   {
    "file": "Scanned PDF, 100 pages (OCR)",
@@ -1655,8 +1655,8 @@
    "status": "completed",
    "records": 100,
    "records_expected": 100,
-   "seconds": 33.0,
-   "pages_per_second": 3.0
+   "seconds": 31.4,
+   "pages_per_second": 3.2
   }
  ]
 }
