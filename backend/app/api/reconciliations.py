@@ -38,6 +38,15 @@ def create(who: Actor, body: ReconcileIn) -> dict:
             ).fetchall()
             for ids in (body.left, body.right)
         )
+        lines: dict[UUID, list[dict]] = {}
+        for i in conn.execute(
+            "SELECT record_id, description, quantity, unit_price, amount FROM line_items "
+            "WHERE record_id = ANY(%s) ORDER BY record_id, line_no",
+            ([r["id"] for r in (*left, *right)],),
+        ):
+            lines.setdefault(i["record_id"], []).append(i)
+        for r in (*left, *right):
+            r["items"] = lines.get(r["id"], [])
         if not left or not right:
             raise HTTPException(422, "One side has no invoices to compare.")
         summary, rows = reconcile(left, right)
@@ -76,6 +85,7 @@ def export(who: Actor, run_id: UUID):
         "status",
         *(f"{side}_{n}" for side in ("left", "right") for n in ("filename", *names)),
         "differences",
+        "line_differences",
         "not_compared",
     ]
     rows = (
@@ -83,6 +93,7 @@ def export(who: Actor, run_id: UUID):
             r["status"],
             *((r[side] or {}).get(n) for side in ("left", "right") for n in ("filename", *names)),
             "; ".join(f"{d['field']}: {d['left']} / {d['right']}" for d in r["differences"]),
+            "; ".join(f"{d['line']}: {d['field']} {d['left']} / {d['right']}" for d in r.get("lines", ())),
             ", ".join(r.get("unchecked", ())),
         ]
         for r in run["rows"]

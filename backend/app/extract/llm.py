@@ -1,12 +1,14 @@
 """Language model extraction. The model only copies text; this code decides what to believe."""
 
+import base64
 import logging
+from collections.abc import Sequence
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 
 import httpx
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, PrivateAttr, ValidationError
 
 from ..config import settings
 from ..errors import PermanentError
@@ -41,17 +43,18 @@ class Reply(BaseModel):
     total: str | None
     currency: str | None
     line_items: list[Line]
+    _usage: dict[str, int] = PrivateAttr(default_factory=dict)
 
 
 class ModelUnavailable(Exception):
     """Worth retrying: rate limit, timeout, outage or a malformed reply."""
 
 
-def ask(document: str) -> Reply:
-    provider = {"anthropic": _anthropic, "openai": _openai}[settings().ai_provider]
+def ask(document: str, pictures: Sequence[bytes] = ()) -> Reply:
     # The tag cannot be closed from inside, so page text stays data.
     safe = document.replace("</document>", "< /document>")
-    return provider(f"<document>\n{safe}\n</document>")
+    text = f"<document>\n{safe}\n</document>"
+    return _openai(text) if settings().ai_provider == "openai" else _claude(text, pictures)
 
 
 @lru_cache(maxsize=1)
@@ -62,11 +65,31 @@ def _anthropic_client():
     return anthropic.Anthropic(api_key=key or None, timeout=settings().ai_timeout_s, max_retries=3)
 
 
-def _anthropic(document: str) -> Reply:
+@lru_cache(maxsize=1)
+def _bedrock_client():
+    """Claude in the customer's own AWS account. The SDK finds and signs with the standard AWS credentials."""
     import anthropic
 
+    return anthropic.AnthropicBedrock(aws_region=settings().ai_region, timeout=settings().ai_timeout_s, max_retries=3)
+
+
+def _claude(document: str, pictures: Sequence[bytes] = ()) -> Reply:
+    import anthropic
+
+    content: str | list = document
+    if pictures:
+        content = [
+            {
+                "type": "image",
+                "source": {"type": "base64", "media_type": "image/jpeg", "data": base64.b64encode(p).decode()},
+            }
+            for p in pictures
+        ] + [{"type": "text", "text": document}]
+
+    bedrock = settings().ai_provider == "bedrock"
+    client = _bedrock_client() if bedrock else _anthropic_client()
     try:
-        reply = _anthropic_client().messages.create(
+        reply = client.messages.create(
             model=settings().ai_model,
             max_tokens=16000,
             output_config={
@@ -74,7 +97,7 @@ def _anthropic(document: str) -> Reply:
                 "format": {"type": "json_schema", "schema": anthropic.transform_schema(Reply)},
             },
             system=[{"type": "text", "text": PROMPT, "cache_control": {"type": "ephemeral"}}],
-            messages=[{"role": "user", "content": document}],
+            messages=[{"role": "user", "content": content}],
         )
     except (
         anthropic.AuthenticationError,
@@ -82,9 +105,8 @@ def _anthropic(document: str) -> Reply:
         anthropic.NotFoundError,
         anthropic.BadRequestError,
     ) as e:
-        raise PermanentError(
-            f"The AI provider rejected the request ({e.status_code}). Check AI_API_KEY and AI_MODEL."
-        ) from e
+        check = "the AWS credentials, AI_REGION and AI_MODEL" if bedrock else "AI_API_KEY and AI_MODEL"
+        raise PermanentError(f"The AI provider rejected the request ({e.status_code}). Check {check}.") from e
     except (anthropic.APIStatusError, anthropic.APIConnectionError) as e:
         raise ModelUnavailable(type(e).__name__) from e
     # Why it stopped comes first: a refusal or a reply cut short can hold half a JSON document.
@@ -93,9 +115,11 @@ def _anthropic(document: str) -> Reply:
     if reply.stop_reason != "end_turn":
         raise ModelUnavailable(f"The AI reply was incomplete ({reply.stop_reason}).")
     try:
-        return Reply.model_validate_json("".join(b.text for b in reply.content if b.type == "text"))
+        out = Reply.model_validate_json("".join(b.text for b in reply.content if b.type == "text"))
     except ValidationError as e:
         raise ModelUnavailable("The AI reply was malformed.") from e
+    out._usage = {"input_tokens": reply.usage.input_tokens, "output_tokens": reply.usage.output_tokens}
+    return out
 
 
 def _openai(document: str) -> Reply:
@@ -140,8 +164,8 @@ def document_text(pages: list[Page]) -> str:
     return f"{text[: limit * 2 // 3]}\n[... middle of a long document left out ...]\n{text[-limit // 3 :]}"
 
 
-def extract(pages: list[Page], rules: Extraction) -> Extraction:
-    reply = ask(document_text(pages))
+def extract(pages: list[Page], rules: Extraction, pictures: Sequence[bytes] = ()) -> Extraction:
+    reply = ask(document_text(pages), pictures)
     return merge(rules, read_reply(reply, pages, rules))
 
 
@@ -151,6 +175,7 @@ def read_reply(reply: Reply, pages: list[Page], rules: Extraction) -> Extraction
     texts = [p.text or page_text(p) for p in pages]
     decimal = detect_decimal(texts)
     out = Extraction(kind=rules.kind, page_from=rules.page_from, page_to=rules.page_to, extractor="ai")
+    out.usage = reply._usage
 
     if reply.currency and (hit := find_currency(f"{reply.currency} 1")) and reply.currency in "\n".join(texts):
         out.put("currency", hit[0], Evidence(hit[2], reply.currency, source="ai"))
@@ -210,6 +235,7 @@ def merge(rules: Extraction, ai: Extraction) -> Extraction:
         extractor="rules+ai",
         unreadable=dict(rules.unreadable),
         rejected=ai.rejected,
+        usage=ai.usage,
     )
     money_from = ai if adds_up(ai) and not adds_up(rules) else rules
     for name in {*rules.values, *ai.values}:

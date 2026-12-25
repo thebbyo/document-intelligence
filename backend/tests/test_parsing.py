@@ -86,3 +86,9 @@ def test_currency_words_need_a_number_beside_them():
 def test_keys_ignore_formatting():
     assert invoice_key("INV-0042") == invoice_key("inv 42") == invoice_key("Invoice#0042") == "42"
     assert party_key("Acme, Inc.") == party_key("ACME INC") == "acme"
+
+
+def test_a_stray_price_does_not_turn_thousands_into_decimals():
+    page = ["Nasi 60.000", "Pajak 5.455", "Total 65.455", "v1.50"]
+    assert parse_amount("60.000", detect_decimal(page)) == Decimal("60000")
+    assert parse_amount("1.234", detect_decimal(["1.234 kg", "12.50", "15.43"])) == Decimal("1.234")

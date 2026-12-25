@@ -16,5 +16,5 @@ charset-normalizer>=3.4
 python-dateutil>=2.9
 rapidfuzz>=3.10
 fastembed>=0.5
-anthropic>=0.80
+anthropic[bedrock]>=0.80
 httpx>=0.28

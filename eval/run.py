@@ -123,6 +123,7 @@ class Group:
         self.wall = 0.0
         self.pages = 0
         self.misses: list = []
+        self.ai = defaultdict(int)
 
     def add(self, want: dict, got: dict | None, ref: str) -> None:
         self.want += 1
@@ -179,6 +180,8 @@ class Group:
             "page_ms_p95": ms[int(0.95 * (len(ms) - 1))] if ms else None,
             "misses": self.misses[:60],
         }
+        if self.ai:
+            out["ai"] = dict(self.ai)
         if self.with_items:
             i = self.items
             out["items"] = {
@@ -214,6 +217,13 @@ def run_group(sys_: System, group: Group, files: list[tuple[str, bytes, list[dic
         group.pages += full["page_count"]
         group.page_ms += [p["ms"] for p in full["pages"] if p["ms"]]
         rows = [sys_.record(r["id"]) for r in sys_.records(doc["id"])]
+        for event in sys_.get(f"/documents/{doc['id']}/events")["events"]:
+            if event["type"] == "ai_checked":
+                group.ai["records_checked"] += 1
+                for k, v in (event["data"].get("usage") or {}).items():
+                    group.ai[k] += v
+            elif event["type"] == "ai_unavailable":
+                group.ai["records_skipped"] += 1
         by_number = {score.norm(r["invoice_number"]): r for r in rows if r["invoice_number"]}
         for n, want in enumerate(wanted):
             hit = by_number.get(score.norm(want.get("invoice_number") or "-")) if len(wanted) > 1 else None

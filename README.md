@@ -28,7 +28,7 @@ The sample files contain planted mistakes, so there is something to find.
 | **Extracts** | Invoice number, date, supplier, customer, subtotal, discount, shipping, tax, total, currency, line items |
 | **Shows its source** | Point at a field and its place on the page lights up, or its cell in the spreadsheet |
 | **Checks** | Missing fields, unreadable numbers, totals and lines that do not add up, duplicates, unclear or future dates, weak OCR |
-| **Cross-checks** | PDF against PDF, or PDF against Excel: what differs, what is missing, what was mistyped, what could not be compared |
+| **Cross-checks** | PDF against PDF, or PDF against Excel, down to single lines: what differs, what is missing, what was mistyped, what could not be compared |
 | **Finds** | Exact words, filters, or meaning: "protective handwear" finds "Safety gloves, nitrile L" |
 | **Recovers** | A crashed worker, a damaged page or a broken file costs that piece of work and nothing else |
 
@@ -42,9 +42,9 @@ From the [evaluation report](docs/EVALUATION.md), which also covers what does no
 | --- | --- |
 | Generated documents in every format, 408 records | 99.7% of fields right |
 | Public invoice images, held-out test set | 99.0% of fields right |
-| Photos of real till receipts, held-out test set | **61.7%** of fields right, every one sent to review |
+| Photos of real till receipts, held-out test set | **64.7%** of fields right with rules alone, **84.1%** with Claude as second reader. Every one sent to review |
 | Planted faults caught | 90 of 90 |
-| 1,000-page PDF | 33 seconds on 4 worker processes, no GPU |
+| 1,000-page PDF | 14 seconds on 4 worker processes, no GPU |
 
 ## The one idea behind it
 
@@ -69,6 +69,11 @@ AI_PROVIDER=anthropic
 AI_MODEL=claude-opus-5-6
 AI_API_KEY=...
 
+# or Claude in your own AWS account, through Amazon Bedrock
+AI_PROVIDER=bedrock
+AI_MODEL=us.anthropic.claude-opus-5-5
+AI_REGION=us-east-1
+
 # or free and local, then start with: docker compose --profile ai up
 AI_PROVIDER=openai
 AI_MODEL=qwen2.5:3b
@@ -77,7 +82,11 @@ AI_TIMEOUT_S=280
 ```
 
 Any server with the OpenAI chat format works through `AI_BASE_URL`. If you use a cloud model, page text is sent to that provider.
+`AI_VISION=true` also sends Claude the picture of each scanned page; in our test that added little for its cost.
 Without one, nothing leaves your machine. (Claude Opus 5.6 requires 30-day data retention at the provider.)
+
+For Bedrock, AWS credentials stay out of every file: export `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and, for temporary
+ones, `AWS_SESSION_TOKEN` in the shell that runs `docker compose up`. Only the worker receives them.
 
 ## Tests
 

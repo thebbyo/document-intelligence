@@ -6,7 +6,7 @@
 | --- | --- | --- | --- |
 | Reading scans | Tesseract 5, PP-OCR (ONNX) | locally | Picture to text |
 | Semantic search | bge-small-en-v1.5 (ONNX) | locally | Text to a 384-number vector |
-| Second reading (off by default) | Claude, any OpenAI-format server, or Ollama | your choice | Copies fields for records the rules doubt |
+| Second reading (off by default) | Claude (API or Amazon Bedrock), any OpenAI-format server, or Ollama | your choice | Copies fields for records the rules doubt |
 
 ### The prompt
 
@@ -29,8 +29,7 @@ If rules and model agree, confidence goes up. If they disagree, the reading whos
 ## AI in making the project
 
 This project was built with **Claude Code** (Claude Opus 5.6). The author gave the assignment and the direction. Claude Code
-proposed the design and wrote the code, tests, evaluation and documents, including this one. Commits made this way
-carry a `Co-Authored-By` line.
+proposed the design and wrote the code, tests, evaluation and documents, including this one.
 
 The instructions, in summary: build the complete assignment to the best standard possible, research as needed, make it easy to
 run and access (Docker, automated pipeline), add a good interface with paste support, add something beyond the brief, and publish it
@@ -68,4 +67,18 @@ problems that 183 passing tests had not. Each one was reproduced with a failing 
 | Test | Deleting an original left the remaining duplicates unmarked |
 | Test | A correction made while a file was being read again was lost without a word |
 
-The walkthrough is a recording of the real app driven by [a script](walkthrough/record.mjs), with captions and no voice.
+The walkthrough is a recording of the real app driven by [a script](walkthrough/record.mjs), with captions. The voice is
+computer-generated from the same captions. The receipt in it comes from the public CORD dataset (CC BY 4.0).
+
+## Ideas taken from other projects
+
+Before the last round of work, open projects for the same task were compared. No code was copied. These ideas were used:
+
+| Idea | Seen in |
+| --- | --- |
+| Show a vision model the page picture beside the OCR text, and check one against the other | [docket](https://github.com/KazKozDev/docket), [Invoice-Manager](https://github.com/stone16/Invoice-Manager), [AWS GenAI IDP Accelerator](https://github.com/aws-solutions-library-samples/accelerated-intelligent-document-processing-on-aws) |
+| Ask only when the checks fail | [docket](https://github.com/KazKozDev/docket) |
+
+The picture turned out to add little ([measured](EVALUATION.md#does-a-language-model-help)), so it is built in but off by default.
+
+Their use of confidence, review queues and links from each value to its place on the page matched what was already here.
