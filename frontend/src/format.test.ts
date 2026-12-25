@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Rec } from "./api";
-import { batches, cellOf, changes, money, toDraft, toDraftItems } from "./format";
+import { batches, cellOf, changes, lineDifference, money, toDraft, toDraftItems } from "./format";
 
 const rec = {
   kind: "invoice", invoice_number: "A-1", invoice_date: "2025-01-02", supplier_name: "Acme", customer_name: null, currency: "GBP",
@@ -35,4 +35,9 @@ test("an upload is split by count and by size", () => {
   expect(sizes([1, 1, 1, 1])).toEqual([[1, 1, 1], [1]]);
   expect(sizes([60, 60, 30, 300, 5])).toEqual([[60], [60, 30], [300], [5]]);
   expect(sizes([])).toEqual([]);
+});
+test("a line difference reads as a sentence", () => {
+  expect(lineDifference({ field: "quantity", left: "16.0000", right: "8.0000" })).toBe("quantity 16 in A, 8 in B");
+  expect(lineDifference({ field: "unit_price", left: "615.5200", right: "1231.0400" })).toBe("price 615.52 in A, 1,231.04 in B");
+  expect(lineDifference({ field: "line", left: null, right: "20.0000" })).toBe("only in B (20.00)");
 });

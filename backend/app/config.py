@@ -40,13 +40,17 @@ class Settings(BaseSettings):
     ocr_retry_below: float = 0.8
 
     # AI. "auto" sends only the records the rules are unsure about.
-    ai_provider: Literal["none", "anthropic", "openai"] = "none"
+    ai_provider: Literal["none", "anthropic", "bedrock", "openai"] = "none"
     ai_mode: Literal["auto", "always"] = "auto"
     ai_model: str = "claude-opus-5-6"
     ai_base_url: str = "https://api.openai.com/v1"
     ai_api_key: SecretStr = SecretStr("")
+    ai_region: str = "us-east-1"  # Bedrock only; its credentials come from the usual AWS variables
     ai_timeout_s: int = 120
     ai_max_chars: int = 60_000
+    # Also shows Claude the picture of a scanned page. Off: it gained one point on receipts for three times the cost.
+    ai_vision: bool = False
+    ai_max_pictures: int = 5
 
     review_below: float = 0.6
 

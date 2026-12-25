@@ -12,6 +12,13 @@ anyio==4.16.0
     #   httpx2
     #   starlette
     #   watchfiles
+boto3==1.45.8
+    # via anthropic
+botocore==1.45.8
+    # via
+    #   anthropic
+    #   boto3
+    #   s3transfer
 certifi==2026.11.20
     # via
     #   httpcore
@@ -77,6 +84,10 @@ iniconfig==2.3.1
     # via pytest
 jiter==0.21.0
     # via anthropic
+jmespath==1.1.0
+    # via
+    #   boto3
+    #   botocore
 loguru==0.8.0
     # via fastembed
 mmh3==5.3.2
@@ -154,7 +165,9 @@ pytest==9.2.0
 pytest-cov==7.1.0
     # via -r requirements-dev.txt
 python-dateutil==4.0.0
-    # via -r requirements.txt
+    # via
+    #   -r requirements.txt
+    #   botocore
 python-dotenv==1.2.4
     # via
     #   pydantic-settings
@@ -176,6 +189,8 @@ requests==2.34.2
     # via fastembed
 ruff==0.17.8
     # via -r requirements-dev.txt
+s3transfer==0.19.5
+    # via boto3
 shapely==2.2.0
     # via rapidocr-onnxruntime
 six==1.17.0
@@ -218,7 +233,9 @@ typing-inspection==0.4.5
 tzdata==2026.6
     # via python-dateutil
 urllib3==2.8.1
-    # via requests
+    # via
+    #   botocore
+    #   requests
 uvicorn==0.58.0
     # via -r requirements.txt
 uvloop==0.24.0

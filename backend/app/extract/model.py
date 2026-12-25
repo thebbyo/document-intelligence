@@ -56,6 +56,8 @@ class Extraction:
     unreadable: dict[str, str] = field(default_factory=dict)
     # Values an AI model returned that could not be found on the page: field -> raw text.
     rejected: dict[str, str] = field(default_factory=dict)
+    # Tokens an AI model charged for, so that what it costs can be measured.
+    usage: dict[str, int] = field(default_factory=dict)
     # Rows of a sheet that look like a list of invoices but have headings the rules do not know.
     unlisted_rows: int = 0
 

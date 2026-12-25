@@ -12,3 +12,6 @@ eval/.cache/
 .superpowers/
 test-results/
 .eval-data/
+*.aws
+.env.*
+!.env.example

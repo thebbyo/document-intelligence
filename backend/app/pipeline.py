@@ -313,7 +313,7 @@ def ask_ai(job: dict) -> None:
     for p in pages:
         if p.method == "sheet":
             p.words = register.as_form(p, register.to_rows(p.text)).words
-    after = llm.extract(pages, before)
+    after = llm.extract(pages, before, _pictures(row["document_id"], pages))
     with tx() as conn:
         lock_records(conn)
         current = conn.execute("SELECT version, status FROM records WHERE id = %s FOR UPDATE", (record_id,)).fetchone()
@@ -326,10 +326,20 @@ def ask_ai(job: dict) -> None:
                 "ai_checked",
                 f"AI checked record {row['seq']}",
                 record_id=record_id,
-                data={"model": settings().ai_model, "rejected": after.rejected},
+                data={"model": settings().ai_model, "rejected": after.rejected, "usage": after.usage},
             )
             jobs.enqueue(conn, row["document_id"], "embed", {"from": row["seq"], "to": row["seq"]})
         _complete(conn, job)
+
+
+def _pictures(document_id, pages: list[Page]) -> list[bytes]:
+    """The straightened scans, for a model that can see. Digital pages need none: their text is exact."""
+    if not settings().ai_vision or settings().ai_provider == "openai":
+        return []
+    with tx() as conn:
+        doc = conn.execute("SELECT sha256 FROM documents WHERE id = %s", (document_id,)).fetchone()
+    paths = [storage.preview_path(doc["sha256"], p.no) for p in pages if p.method == "ocr"] if doc else []
+    return [p.read_bytes() for p in paths[: settings().ai_max_pictures] if p.exists()]
 
 
 # --- outcomes ---------------------------------------------------------------

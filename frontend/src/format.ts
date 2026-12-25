@@ -25,6 +25,13 @@ export function plainNumber(value: string | null | undefined): string {
   if (!value) return "";
   return value.includes(".") ? value.replace(/\.?0+$/, "") : value;
 }
+/** One difference between two copies of an invoice line, in words. */
+export function lineDifference(d: { field: string; left: string | null; right: string | null }): string {
+  if (d.field === "line") return d.right === null ? `only in A (${money(d.left) || "no amount"})` : `only in B (${money(d.right) || "no amount"})`;
+  const show = d.field === "quantity" ? plainNumber : money;
+  const name = { quantity: "quantity", unit_price: "price", amount: "amount" }[d.field] ?? d.field;
+  return `${name} ${show(d.left)} in A, ${show(d.right)} in B`;
+}
 export function size(bytes: number): string {
   return bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : `${(bytes / 1e6).toFixed(1)} MB`;
 }

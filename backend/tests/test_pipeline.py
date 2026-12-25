@@ -5,6 +5,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
+import pytest
+
 import samples as S
 from app import jobs, pipeline, store, worker
 from app.db import migrate, tx
@@ -144,6 +146,14 @@ def _hang():
         pass
 
 
+@pytest.mark.parametrize("vision, provider, count", [(True, "bedrock", 1), (False, "bedrock", 0), (True, "openai", 0)])
+def test_only_scans_are_shown_to_a_model_that_can_see(send, config, vision, provider, count):
+    scan = S.scanned_pdf(S.pictures(S.pdf(S.make(3)), 150))
+    doc = send({"scan.pdf": scan})["scan.pdf"]
+    config(ai_vision=vision, ai_provider=provider)
+    assert len(pipeline._pictures(doc["id"], [Page(1, "ocr"), Page(2, "digital")])) == count
+
+
 def test_large_bundle_end_to_end(send, records):
     truths = [S.make(n, lines=2) for n in range(1, 61)]
     doc = send({"bundle.pdf": S.pdf(*truths)})["bundle.pdf"]
@@ -157,7 +167,7 @@ UNSURE = b"Acme Ltd\nInvoice No: A-7\nWidget    2    5.00    10.00\nSubtotal: 10
 
 def test_ai_is_asked_only_about_records_the_rules_doubt(send, config, monkeypatch):
     asked = []
-    monkeypatch.setattr(llm, "extract", lambda pages, x: asked.append(x.get("invoice_number")) or x)
+    monkeypatch.setattr(llm, "extract", lambda pages, x, *_: asked.append(x.get("invoice_number")) or x)
     config(ai_provider="openai")
     good = S.make(1, style=0)
     send({"good.pdf": S.pdf(good), "unsure.txt": UNSURE})
@@ -180,7 +190,7 @@ def test_ai_outage_keeps_the_rule_result(send, records, client, config, monkeypa
 
 
 def test_a_correction_made_while_the_ai_was_thinking_wins(send, records, client, config, monkeypatch):
-    def slow(pages, x):
+    def slow(pages, x, *_):
         with tx() as conn:
             row = conn.execute("SELECT id, version FROM records").fetchone()
         assert (

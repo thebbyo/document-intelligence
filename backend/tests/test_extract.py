@@ -290,6 +290,46 @@ def test_claude_errors(config, monkeypatch, answer, error):
         llm.ask(PAGE)
 
 
+def test_a_picture_goes_to_claude_beside_the_text(config, monkeypatch):
+    config(ai_provider="anthropic")
+    sent = claude_answers(monkeypatch)
+    llm.ask(PAGE, [b"jpeg"])
+    picture, text = sent[0]["messages"][0]["content"]
+    assert picture["source"] == {"type": "base64", "media_type": "image/jpeg", "data": "anBlZw=="}
+    assert text["text"].startswith("<document>")
+
+
+def test_a_value_seen_only_in_the_picture_is_not_stored():
+    page = text_page(PAGE)
+    base = rules.extract(segment.split([page])[0])
+    x = llm.read_reply(reply(total="98.76"), [page], base)
+    assert x.get("total") is None and x.rejected["total"] == "98.76"
+
+
+def test_claude_through_bedrock(config, monkeypatch):
+    """The real Bedrock client signs the request; the model goes in the address and the reply is read as usual."""
+    seen = []
+
+    def server(request):
+        seen.append(request)
+        message = {"id": "m", "type": "message", "role": "assistant", "model": "m", "stop_reason": "end_turn"}
+        content = [{"type": "text", "text": reply(total="12.00").model_dump_json()}]
+        usage = {"input_tokens": 7, "output_tokens": 3}
+        return httpx2.Response(200, json={**message, "stop_sequence": None, "content": content, "usage": usage})
+
+    client = anthropic.AnthropicBedrock(
+        aws_access_key="test",
+        aws_secret_key="test",
+        aws_region="us-east-1",
+        http_client=httpx2.Client(transport=httpx2.MockTransport(server)),
+    )
+    monkeypatch.setattr(llm, "_bedrock_client", lambda: client)
+    config(ai_provider="bedrock", ai_model="us.anthropic.claude-opus-5-5")
+    answer = llm.ask(PAGE)
+    assert answer.total == "12.00" and answer._usage == {"input_tokens": 7, "output_tokens": 3}
+    assert "us.anthropic.claude-opus-5-5" in str(seen[0].url) and "AWS4-HMAC" in seen[0].headers["authorization"]
+
+
 def test_openai_format_errors(config, monkeypatch):
     import httpx
 

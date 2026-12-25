@@ -112,6 +112,7 @@ def main(folder: Path, out: Path) -> None:
         ai = AI.format(
             extra=small["invented"],
             slower=round(small["seconds_wall"] / extra[0][1]["seconds_wall"]),
+            claude=claude(folder, pub),
             silent="Every one of those records was sent to review."
             if not missed
             else f"{missed} wrong or missing fields were on records not sent to review.",
@@ -193,8 +194,67 @@ def main(folder: Path, out: Path) -> None:
     )
 
 
+def claude(folder: Path, rules: dict) -> str:
+    """The live measurements, one row for each way of asking, on the same files as the rules."""
+    runs = [("Rules only", rules)]
+    for name in ("receipts-claude-text.json", "receipts-claude-vision.json"):
+        if (folder / name).exists():
+            x = json.loads((folder / name).read_text())
+            runs.append((x["label"], {g["name"]: g for g in x["groups"]}))
+    parts = []
+    for name in ("Public receipts (photos)", "Public invoices (images)"):
+        rows = []
+        for label, groups in runs:
+            g = groups[name]
+            used = g.get("ai", {})
+            n = used.get("records_checked", 0)
+            dollars = (used.get("input_tokens", 0) * PRICE_IN + used.get("output_tokens", 0) * PRICE_OUT) / 1e6
+            rows.append(
+                [
+                    label,
+                    pct(g["field_accuracy"]),
+                    pct(g["records_all_fields_right"]),
+                    g["invented"],
+                    f"{g['wrong_fields_not_flagged']} of {g['wrong_fields']}",
+                    f"{n} of {g['records']}",
+                    f"{g['seconds_wall'] / g['files']:.1f} s",
+                    f"${dollars / n:.3f}" if n else "0",
+                ]
+            )
+        head = [
+            "Extractor",
+            "Fields right",
+            "All fields right",
+            "Extra values",
+            "Errors not flagged",
+            "Asked the model",
+        ]
+        parts.append(
+            f"**{name}**, {runs[0][1][name]['files']} files\n\n"
+            + table([*head, "Time per file", "Cost per call"], rows)
+        )
+    return "\n\n".join(parts)
+
+
+# US dollars for a million tokens of Claude Opus 5.5, Anthropic's list price. Amazon sets its own.
+PRICE_IN, PRICE_OUT = 4, 20
+
 AI = """
 ## Does a language model help?
+
+### Claude, measured live
+
+Claude Opus 5.5 on Amazon Bedrock, asked only about records the rules were unsure of. "Text and picture" also shows it the scanned page.
+In both cases a value is stored only if code finds it in the OCR text.
+
+{claude}
+
+Reading the text gives nearly all of the gain. The picture adds one point, which on 100 receipts could be chance, for about three
+times the cost, so it is off by default. What stays wrong is mostly a thousands mark read as a decimal, and numbers OCR missed.
+
+Cost uses Anthropic's list price. Time per file is the wall time of the whole set divided by its files, with 4 workers.
+
+### A small free model
 
 The first 20 test receipts, with the rules alone and with a small free model (Qwen 2.5 3B) running locally on the CPU.
 
@@ -207,7 +267,7 @@ direction and not a precise gain.
 Text that is not on the page is always dropped. That does not stop the model from putting a number that *is* on the page in
 the wrong field, and this small model did so {extra} times ("Extra values"). {silent}
 
-The Claude integration is tested through the real SDK against a stand-in server, but it has **not been measured here** because no API key was available.
+This comparison is from 24 December 2026, before a fix to how "60.000" is read, so compare its two rows only with each other.
 """
 
 TEXT = """# Evaluation report
@@ -231,7 +291,8 @@ Machine: {machine}, shared by the database, the API and 4 worker processes. No A
 | 100 scanned pages with OCR | {scan_s} s ({scan_pps} pages per second) |
 
 **What this means.** Digital PDFs, spreadsheets and clean scans of invoices can be trusted with light review. Photographed
-till receipts cannot yet: about four in ten fields are missing or wrong. They are all sent to a person, not passed off as good.
+till receipts cannot with rules alone: about a third of the fields are missing or wrong. Claude as a second reader halves the
+errors ([below](#does-a-language-model-help)). They are all sent to a person, not passed off as good.
 
 ## Accuracy
 
@@ -292,6 +353,9 @@ shares its wording with the goods. Picking at random would be right 1 time in 15
   and seeds from 5000 were scored for this report. An early trial run on the generated test set exposed a deadlock, a lost "&"
   in names and an address read as a customer name. The fixes were made and checked on separate development seeds, then
   everything was measured again. The public test images were scored for the first time after those fixes.
+- **One later fix came from looking at test misses.** The published misses of the receipt test set showed "60.000" read as 60.
+  The rule was corrected for all documents, so the rules-only receipt score is no longer fully blind. The prompt and the
+  picture setting were written once and not tuned on the test set.
 - **The generated documents are easier than real life.** Four layouts, simulated scan noise, invented companies. They test the
   pipeline and every file format; they do not prove accuracy on layouts nobody has seen. The public sets are the better guide.
 - **The public invoice set is also synthetic** and has one layout. Its images were made by its authors, not by this project.

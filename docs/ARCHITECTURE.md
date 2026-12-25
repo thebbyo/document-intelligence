@@ -14,7 +14,7 @@ flowchart LR
   A -->|original file| F[("File volume<br/>named by SHA-256")]
   W -->|claims jobs, saves results| D
   W -->|reads originals, writes previews| F
-  W -.->|"optional, unsure records only"| M["Language model<br/>Claude, OpenAI format or Ollama"]
+  W -.->|"optional, unsure records only"| M["Language model<br/>Claude (API or Bedrock),<br/>OpenAI format or Ollama"]
 ```
 
 The API process never opens a document beyond checking its type. Parsing, OCR and AI work happen in worker processes. The one
@@ -145,6 +145,8 @@ The schema is plain SQL in [`migrations/`](../backend/app/migrations/), applied 
 | **PostgreSQL is also the vector store** (pgvector) | Filters and meaning in one query, one backup, no syncing | A dedicated store scales further, past some tens of millions of records |
 | **Rules first, model second** | Free, instant, repeatable, and each value has a position. Asking a model about 1,000 pages is slow and costs money | Unusual layouts need the model or a person |
 | **The model returns quotes, code decides** | An invented value cannot be found on the page, so it is dropped. The place found must also mean the same number or date. Numbers are parsed by tested code, not by the model | A correct value the model rephrased is dropped too |
+| **The model reads text; pictures are optional** (`AI_VISION`) | Measured on 100 receipts: text gained 19 points, the picture one more for three times the cost. Either way a value must be found in the OCR text | A number both OCR engines missed stays missing, and is sent to a person |
+| **Cross-check goes down to the lines** | A halved quantity at twice the price leaves every total equal. Lines are paired by what they describe, in any order | Lines worded very differently in two copies are listed as one-sided |
 | **Two OCR engines** | Tesseract is quicker on clean scans. On 28 receipts from the development set PP-OCR found 98% of printed numbers and the best Tesseract mode 64% | A bigger image, and 5 to 14 s for a hard photo |
 | **Worker processes, not threads** | PDF and OCR libraries are native code: they can hang or crash. The kernel can always end a process | About 300 MB of memory each |
 | **Files split into 10-page jobs** | A large file uses every worker, and a failure repeats 10 pages, not 1,000 | The last job to finish has to notice that it is last, which needs a row lock |

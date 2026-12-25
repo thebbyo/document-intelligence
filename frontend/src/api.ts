@@ -34,7 +34,8 @@ export interface CrossCheck {
   summary: Record<"match" | "unverified" | "mismatch" | "missing_right" | "missing_left" | "left_count" | "right_count", number> &
     { totals: { currency: string; left: string; right: string; gap: string }[]; left_files: string[]; right_files: string[] };
   rows: { status: "match" | "unverified" | "mismatch" | "missing_right" | "missing_left"; how: string | null; left: Side | null; right: Side | null;
-    differences: { field: string; left: string | null; right: string | null }[]; unchecked?: string[] }[];
+    differences: { field: string; left: string | null; right: string | null }[]; unchecked?: string[];
+    lines?: { line: string | null; field: "quantity" | "unit_price" | "amount" | "line"; left: string | null; right: string | null }[] }[];
 }
 export interface UploadResult { filename: string; status: "queued" | "already_uploaded" | "rejected"; id?: string; error?: string }
 

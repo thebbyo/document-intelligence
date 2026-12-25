@@ -62,6 +62,9 @@ def detect_decimal(texts: Iterable[str]) -> str | None:
                 votes[last[0]] += 1
             elif len(marks) > 1:
                 votes["," if last[0] == "." else "."] += 2
+            elif re.fullmatch(r"[1-9]\d{0,2}[.,]\d{3}", token):
+                # "60.000" is far more often sixty thousand than sixty with three decimals.
+                votes["," if last[0] == "." else "."] += 1
     if votes["."] == votes[","]:
         return None
     return max(votes, key=votes.get)

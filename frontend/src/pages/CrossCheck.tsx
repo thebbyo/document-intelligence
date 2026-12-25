@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, MONEY, type CrossCheck, type Doc, type Side } from "../api";
-import { LABEL, money } from "../format";
+import { LABEL, lineDifference, money } from "../format";
 import { Notice } from "../ui";
 
 const STATUS = { mismatch: "Different", missing_right: "Only in A", missing_left: "Only in B", unverified: "Not checked", match: "Matches" } as const;
@@ -87,6 +87,7 @@ function Result({ run }: { run: CrossCheck }) {
             <td className="nowrap"><span className={`tag ${r.status === "match" ? "valid" : r.status === "mismatch" ? "failed" : "needs_review"}`}>{STATUS[r.status]}</span></td>
             <td><Entry of={r.left} /></td><td><Entry of={r.right} /></td>
             <td>{r.differences.map((d) => <div key={d.field}>{LABEL[d.field]}: <b>{text(d.field, d.left)}</b> in A, <b>{text(d.field, d.right)}</b> in B</div>)}
+              {r.lines?.map((d, i) => <div key={i}>{d.line ?? "A line without a description"}: <b>{lineDifference(d)}</b></div>)}
               {r.status === "unverified" && <div>The total could not be compared. Open the record and fill it in.</div>}
               {!!r.unchecked?.length && <small>Not in both files: {r.unchecked.map((u) => LABEL[u]?.toLowerCase()).join(", ")}</small>}</td>
           </tr>

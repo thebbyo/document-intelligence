@@ -25,7 +25,10 @@ def main(folder: str) -> None:
         S.register_xlsx([*register, S.make(230)])
     )  # one with no paper behind it
 
-    (out / "supplier-copies.pdf").write_bytes(S.pdf(*invoices[:4], S.make(231)))
+    copies = deepcopy(invoices[:4])
+    line = copies[0].items[2]  # half the quantity at twice the price: every total still agrees
+    line["quantity"], line["unit_price"] = line["quantity"] // 2, line["unit_price"] * 2
+    (out / "supplier-copies.pdf").write_bytes(S.pdf(*copies, S.make(231)))
     scan = [S.degrade(p, 5, level=1) for p in S.pictures(S.pdf(S.make(240, style=0, lines=5)))]
     (out / "scanned-invoice.pdf").write_bytes(S.scanned_pdf(scan))
     photo = S.degrade(S.pictures(S.pdf(S.make(241, style=2, lines=4)), 150)[0], 6, level=2)

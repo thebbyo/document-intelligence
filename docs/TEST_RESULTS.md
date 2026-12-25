@@ -1,5 +1,10 @@
 # Test results
 
+**Latest local run, 25 December 2026**, on an Apple silicon Mac with Docker: **252 backend tests and 7 frontend tests passed**, lint and
+types clean. It covers the Bedrock connection and the line-level cross-check (`test_reconcile.py`), which are newer than the CI run below.
+
+## CI run of 24 December
+
 From [run 51593707368](https://github.com/thebbyo/document-intelligence/actions/runs/51593707368) of the CI pipeline on 24 December 2026,
 on a clean GitHub machine. The same three jobs run on every push. All passed.
 
@@ -104,6 +109,7 @@ ok   cross-check (8, 3, 2, 1)
 
 ## Not covered
 
-- The Claude integration is tested through the real SDK against a stand-in server, not against the live service.
+- The automated tests reach Claude through the real SDK against a stand-in server. The live service was used for the
+  [evaluation](EVALUATION.md#does-a-language-model-help), not in CI, which has no credentials.
 - The interface has no automated browser tests. It was driven by script in Chrome before release, and the
   [walkthrough](walkthrough/record.mjs) is one such script.

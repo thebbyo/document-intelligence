@@ -5,6 +5,7 @@ import io
 import os
 import signal
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from decimal import Decimal
 
 import pytest
@@ -321,6 +322,24 @@ def test_cross_check_pdf_against_pdf(send, client):
     assert (run["summary"]["match"], run["summary"]["missing_right"]) == (1, 1)
     same = {"left": [docs["ours.pdf"]["id"]], "right": [docs["ours.pdf"]["id"]]}
     assert client.post("/api/reconciliations", json=same).status_code == 422
+
+
+def test_cross_check_finds_a_changed_line_behind_an_equal_total(send, client):
+    ours = S.make(204, lines=4)
+    theirs = replace(ours, items=[dict(i) for i in reversed(ours.items)])
+    line = next(i for i in theirs.items if i["quantity"] % 2 == 0)
+    line["quantity"], line["unit_price"] = line["quantity"] // 2, line["unit_price"] * 2
+    docs = send({"ours.pdf": S.pdf(ours), "theirs.pdf": S.pdf(theirs)})
+    body = {"left": [docs["ours.pdf"]["id"]], "right": [docs["theirs.pdf"]["id"]]}
+    run = client.post("/api/reconciliations", json=body).json()
+    (row,) = run["rows"]
+    assert row["status"] == "mismatch" and row["differences"] == []
+    assert [(d["line"], d["field"]) for d in row["lines"]] == [
+        (line["description"], "quantity"),
+        (line["description"], "unit_price"),
+    ]
+    (saved,) = csv.DictReader(io.StringIO(client.get(f"/api/reconciliations/{run['id']}/export.csv").text))
+    assert line["description"] in saved["line_differences"]
 
 
 def test_cross_check_does_not_call_a_missing_total_a_match(send, client):

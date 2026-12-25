@@ -28,6 +28,8 @@ services:
   worker:
     <<: *app
     command: ["python", "-m", "app.worker"]
+    # For AI_PROVIDER=bedrock. Named without a value: they are taken from your shell and never written to a file here.
+    environment: { <<: *env, AWS_ACCESS_KEY_ID: , AWS_SECRET_ACCESS_KEY: , AWS_SESSION_TOKEN: }
     healthcheck: { disable: true }
     mem_limit: ${WORKER_MEMORY:-6g}
     stop_grace_period: 30s
