@@ -29,8 +29,7 @@ If rules and model agree, confidence goes up. If they disagree, the reading whos
 ## AI in making the project
 
 This project was built with **Claude Code** (Claude Opus 5.6). The author gave the assignment and the direction. Claude Code
-proposed the design and wrote the code, tests, evaluation and documents, including this one. Commits made this way
-carry a `Co-Authored-By` line.
+proposed the design and wrote the code, tests, evaluation and documents, including this one.
 
 The instructions, in summary: build the complete assignment to the best standard possible, research as needed, make it easy to
 run and access (Docker, automated pipeline), add a good interface with paste support, add something beyond the brief, and publish it
